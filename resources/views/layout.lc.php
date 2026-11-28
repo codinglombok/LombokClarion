@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }} — LombokClarion</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="{{ $assets->url('lombok.min.css') }}">
 <link rel="stylesheet" href="{{ $assets->url('quiet-editorial.css') }}">
 </head>
