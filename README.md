@@ -106,9 +106,20 @@ packages resolve to each other as `path` repositories, so `composer install` nee
 ```
 git clone https://github.com/codinglombok/LombokClarion.git
 cd LombokClarion && composer install
+php bin/lombokclarion key:generate   # creates .env (APP_ENV=local + random APP_KEY) — REQUIRED before serving
 php bin/lombokclarion migrate && php bin/lombokclarion optimize
+php bin/lombokclarion doctor         # verifies PHP, extensions, env, DB, permissions
 php tests/run-all.php
 ```
+
+Fresh clone with no `.env`? A bare `php -S ... -t public` returns a 500 ON
+PURPOSE: unset `APP_ENV` counts as production and the security guard refuses a
+missing/default `APP_KEY` (it is the HMAC secret for auth tokens and CSRF).
+`key:generate` fixes it in one command on every OS — including Windows, where
+`openssl rand -hex 32` is not on PATH. The crash reason is always in
+`storage/logs/`; the 500 page itself now points you at `doctor`. Full setup,
+Laragon/Windows specifics (antivirus false positive, php.ini), and a
+troubleshooting table: [`docs/HOW-TO.md`](docs/HOW-TO.md).
 
 ## Layout
 
@@ -121,7 +132,7 @@ packages/ 20 packages
   config/          LombokClarion\Config         — typed config compiler
   persistence/     LombokClarion\Persistence    — QueryBuilder/SchemaBuilder/migrations/seeding
   view/            LombokClarion\View           — Blade-like compiler, auto-escaping
-  console/         LombokClarion\Console        — CLI kernel + 12 built-in commands
+  console/         LombokClarion\Console        — CLI kernel + 14 built-in commands
   security/        LombokClarion\Security       — hashing/CSRF/rate-limit/headers/encryption
   auth/            LombokClarion\Auth           — AuthManager/Gate/Policy/RBAC/TokenIssuer
   i18n/            LombokClarion\I18n           — Translator + DetectLocale middleware
@@ -186,6 +197,7 @@ php -r "require 'tests/harness.php'; runTests('tests/ContainerTest.php');"
 ## Trying the example app end-to-end
 
 ```
+php bin/lombokclarion key:generate   # first boot only: creates .env so the server can start
 php bin/lombokclarion migrate        # creates storage/database.sqlite
 php -S localhost:8080 -t public      # then curl it, or:
 php bin/lombokclarion optimize       # writes storage/services.compiled.php

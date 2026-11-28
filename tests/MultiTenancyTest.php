@@ -17,6 +17,8 @@ use LombokClarion\Persistence\Exceptions\QueryException;
 use LombokClarion\Routing\Kernel;
 use LombokClarion\Routing\Router;
 
+require_once __DIR__ . '/Support/TempDirCleanup.php';
+
 $tenantDb = [
     'acme' => new Tenant('acme', 'Acme Corp', 'acme_db'),
     'globex' => new Tenant('globex', 'Globex Inc', 'globex_db'),
@@ -51,9 +53,17 @@ final class Test_TenantEchoController
 
     public function show(Request $request): Response
     {
-        /** @var Tenant $tenant */
+        /** @var Tenant|null $tenant */
         $tenant = $this->context->get('tenant');
-        return Response::json(['tenant_id' => $tenant->id, 'tenant_name' => $tenant->name]);
+
+        // Explicit null branch instead of bare property access: routes WITHOUT
+        // the ResolveTenant middleware reach this controller with no tenant in
+        // context (that is the app's choice, not the framework's concern), and
+        // reading ->id on null raised PHP warnings on every run of this suite.
+        return Response::json([
+            'tenant_id' => $tenant?->id,
+            'tenant_name' => $tenant?->name,
+        ]);
     }
 }
 
@@ -124,9 +134,8 @@ test('TenantAwareConnection builds DSN from tenant databaseName', function () {
     $tables = $pdo2->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll();
     assertSame(0, count($tables));
 
-    unlink("$dir/t1.sqlite");
-    unlink("$dir/t2.sqlite");
-    rmdir($dir);
+    // Release both handles before unlinking — Windows locks open .sqlite files.
+    close_sqlite_dir($dir, $pdo, $pdo2);
 });
 
 test('TenantAwareConnection throws when no tenant or no databaseName', function () {
@@ -160,9 +169,7 @@ test('TenantAwareConnection instance form resolves tenants through the manager',
     assertTrue($tenancy->forTenantInstance(new Tenant('acme', 'Acme', 'acme')) === $acme);
     assertTrue($manager->forDatabase('tenants', 'acme') === $acme);
 
-    unlink("$dir/acme.sqlite");
-    unlink("$dir/globex.sqlite");
-    rmdir($dir);
+    close_sqlite_dir($dir, $tenancy, $manager, $acme, $globex);
 });
 
 test('the instance form still refuses an unresolved tenant', function () {
