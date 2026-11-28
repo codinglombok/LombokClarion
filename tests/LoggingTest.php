@@ -271,7 +271,19 @@ test('StreamHandler creates its directory at construction, and says so if it can
 
     // A misconfiguration should surface at boot, not at 3am on the first
     // error — this is the one failure the handler is loud about.
-    assertThrows(RuntimeException::class, fn () => new StreamHandler('/proc/nope/app.log'));
+    //
+    // The impossible parent is an existing FILE, not a POSIX path. On Linux
+    // `/proc/nope/app.log` cannot be created, but on Windows the same path
+    // resolves to C:\proc\nope\app.log and the handler's recursive mkdir
+    // SUCCEEDS there — the exception was "never thrown" (observed on
+    // Laragon / PHP 8.3). A file occupying the parent slot makes mkdir()
+    // fail on every OS, deterministically.
+    $blocker = tempnam(sys_get_temp_dir(), 'lc-log-blocker-');
+    assertTrue(is_file($blocker), 'tempnam failed to create the blocker file');
+
+    assertThrows(RuntimeException::class, fn () => new StreamHandler($blocker . '/app.log'));
+
+    unlink($blocker);
 });
 
 test('a write failure does not throw — a full disk must not kill the request', function (): void {

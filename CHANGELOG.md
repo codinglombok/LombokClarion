@@ -1,5 +1,64 @@
 # Changelog
 
+## Unreleased — Onboarding & Windows hardening (2026-11-28)
+
+Filed after a real fresh-clone failure report (Laragon / Windows / PHP 8.3.30:
+`GET /` → 500, Avast quarantining `tests/run-all.php`, 1 test failure, teardown
+warnings). Root cause of the 500 reproduced exactly in a controlled environment:
+the #44 guard correctly refused to boot (`APP_KEY is missing, still the repo
+default...`), but the only documented fix (`openssl rand -hex 32`) is not
+available on a default Windows PATH and the copied `.env.example` was never
+loaded — the framework had no `.env` loader at all, so `cp .env.example .env`
+did nothing and the actionable message lived only in `storage/logs`.
+
+- **`.env` loader** — `bootstrap/env.php`, required from `autoload.php` before
+  any config read. Conventional semantics: real environment always wins
+  (the harness contract `putenv('APP_ENV=testing')` before autoload stays
+  authoritative), `KEY=VALUE` / `export` / quotes / comments / BOM tolerated,
+  no interpolation, malformed lines skipped. `.env.example`'s claim that
+  "either keep this .env, or inline them" is now TRUE instead of aspirational.
+- **`lombokclarion key:generate`** — Windows-safe APP_KEY bootstrap
+  (64 hex chars from `random_bytes`). Creates a bootable `.env`
+  (`APP_ENV=local` + key) in one command; refuses to overwrite an existing key
+  without `--force`; `--force` warns that rotation invalidates every HMAC;
+  `--show` prints for pipelining into a secret manager; the secret is never
+  echoed by default; preserves an author-written `APP_ENV`.
+- **`lombokclarion doctor`** — first responder for a 500 whose message is only
+  in the log. Checks PHP version, the extensions the framework loads,
+  Argon2id availability (WARN — the web app serves without it), `.env`
+  presence, APP_ENV/APP_KEY judged by the SAME rules as
+  `ServiceFactories::appKey()` (key value never printed), sqlite DB existence
+  + writability, `storage/` + `storage/logs/` writability, and compiled
+  artifacts (WARN). Exit 1 names each fix.
+- **500 page points at the fix** — a static hint (log path, `doctor`,
+  `.env.example`) added to `errors/500`; zero environment detail leaves the
+  HTTP surface, the hint is content-free about the deployment.
+- **LoggingTest made OS-deterministic** — the "mkdir fails" case used
+  `/proc/nope/app.log`, which on Windows resolves to `C:\proc\nope\app.log`
+  and the recursive mkdir SUCCEEDS there ("Expected exception was never
+  thrown"). The impossible parent is now an existing FILE, which fails
+  `mkdir()` on every OS. Failure observed on Laragon/PHP 8.3, not guessed.
+- **Windows-safe SQLite teardown** — ConnectionManagerTest/MultiTenancyTest
+  unlinked `.sqlite` files while cached PDO handles were open; Windows locks
+  them (`Resource temporarily unavailable`) and spammed teardown warnings.
+  New shared helper `tests/Support/TempDirCleanup.php` releases holders, then
+  deletes with a bounded retry that absorbs AV-scanner holds; leftovers are a
+  STDERR note, never a failure.
+- **MultiTenancyTest null-safe echo controller** — the no-tenant-middleware
+  route test raised "Attempt to read property id on null" twice per run;
+  the controller now uses an explicit null-safe branch with unchanged
+  assertions.
+- **favicon.ico + `<link rel="icon">`** — removes the perpetual 404 in dev
+  server logs.
+- **README** — quick start now leads with `key:generate` + `doctor`; links
+  `docs/HOW-TO.md` (Laragon/Windows setup, antivirus exclusion, php.ini
+  cleanup, troubleshooting table).
+- Verified: 552 tests / 1744 assertions, 0 failures on PHP 8.4.23 & 8.5.8;
+  465/1556 (+10 skipped: argon2-dependent) on 8.3.32; full ci.yml simulation
+  30/30; end-to-end `GET /` 500 → `key:generate` → 200; the new suites cover
+  the loader semantics, both commands' exit codes, and the never-print-key
+  guarantee.
+
 ## 1.0.0
 Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
 

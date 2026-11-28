@@ -10,6 +10,8 @@ use LombokClarion\Persistence\GrammarFactory;
 use LombokClarion\Persistence\MySqlGrammar;
 use LombokClarion\Persistence\QueryBuilder;
 
+require_once __DIR__ . '/Support/TempDirCleanup.php';
+
 /** Two genuinely separate in-memory SQLite databases. */
 function test_twoConnections(): ConnectionManager
 {
@@ -92,8 +94,9 @@ test('a resolved connection is cached, not reopened per call', function () {
 
     assertTrue($manager->write() === $manager->write());
 
-    unlink("$dir/a.sqlite");
-    rmdir($dir);
+    // Release the cached PDO BEFORE unlinking: on Windows the OS keeps the
+    // .sqlite locked while a handle is open (see Support/TempDirCleanup.php).
+    close_sqlite_dir($dir, $manager);
 });
 
 // --- read/write split ----------------------------------------------------
@@ -137,9 +140,7 @@ test('with a split configured, read() and write() are distinct connections', fun
     // Each side is still cached on its own.
     assertTrue($manager->read() === $manager->read());
 
-    unlink("$dir/primary.sqlite");
-    unlink("$dir/replica.sqlite");
-    rmdir($dir);
+    close_sqlite_dir($dir, $manager);
 });
 
 test('a provided read PDO is honoured as the read side', function () {
@@ -187,9 +188,7 @@ test('forDatabase() resolves a template into isolated per-database connections',
     // Same tenant twice in one process shares one handle; different tenants never do.
     assertTrue($manager->forDatabase('tenants', 'acme') === $acme);
 
-    unlink("$dir/acme.sqlite");
-    unlink("$dir/globex.sqlite");
-    rmdir($dir);
+    close_sqlite_dir($dir, $manager, $acme, $globex);
 });
 
 test('forDatabase() refuses names that could rewrite the DSN or escape the directory', function () {

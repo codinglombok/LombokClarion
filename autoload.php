@@ -10,6 +10,12 @@ declare(strict_types=1);
  * and tested inside this sandbox.
  */
 
+// Load the project-root .env (if any) BEFORE anything reads getenv().
+// The real environment always wins: values set by putenv() or the process —
+// including the test harness's APP_ENV=testing, which is set BEFORE this
+// require — are never overwritten. See bootstrap/env.php for the semantics.
+(require __DIR__ . '/bootstrap/env.php')(__DIR__ . '/.env');
+
 spl_autoload_register(function (string $class): void {
     $map = [
         'LombokClarion\\Container\\' => __DIR__ . '/packages/container/src/',

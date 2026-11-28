@@ -77,6 +77,24 @@ return function (Container $container): ConsoleKernel {
 
     $container->singleton(AuditSqlCommand::class, fn () => new AuditSqlCommand());
 
+    // key:generate / doctor — the fresh-clone bootstrap pair. key:generate is
+    // the Windows-safe replacement for the guard's `openssl rand -hex 32`
+    // instruction; doctor is the first responder for a 500 whose actionable
+    // message only exists in storage/logs. Both take paths, not services:
+    // doctor must be able to report "APP_KEY is missing" even though that is
+    // exactly the state in which the container cannot fully boot.
+    $container->singleton(\LombokClarion\Console\BuiltIn\KeyGenerateCommand::class, function () {
+        return new \LombokClarion\Console\BuiltIn\KeyGenerateCommand(
+            envFilePath: dirname(__DIR__) . '/.env',
+        );
+    });
+
+    $container->singleton(\LombokClarion\Console\BuiltIn\DoctorCommand::class, function () {
+        return new \LombokClarion\Console\BuiltIn\DoctorCommand(
+            rootDir: dirname(__DIR__),
+        );
+    });
+
     $container->singleton(WorkCommand::class, function (ContainerInterface $c) {
         $pdo = $c->get(PDO::class);
         $bus = $c->get(\LombokClarion\Bus\CommandBus::class);
@@ -147,6 +165,8 @@ return function (Container $container): ConsoleKernel {
     $console->register(AuditSecurityCommand::class);
     $console->register(OptimizeCommand::class);
     $console->register(WorkCommand::class);
+    $console->register(\LombokClarion\Console\BuiltIn\KeyGenerateCommand::class);
+    $console->register(\LombokClarion\Console\BuiltIn\DoctorCommand::class);
 
     return $console;
 };
