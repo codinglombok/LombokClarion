@@ -1,0 +1,27 @@
+{
+    "name": "lombokclarion/facades",
+    "description": "Optional static-accessor facades for LombokClarion. Explicitly isolated from core and domain layer (\u00a72.6, \u00a74.12). MUST NOT leak into app/Domain/**.",
+    "type": "library",
+    "license": "Apache-2.0",
+    "require": {
+        "php": ">=8.3",
+        "lombokclarion/container": "*",
+        "lombokclarion/bus": "*",
+        "lombokclarion/security": "*"
+    },
+    "extra": {
+        "lombokclarion": {
+            "forbidden-layers": [
+                "app/Domain"
+            ]
+        },
+        "branch-alias": {
+            "dev-main": "2.2.x-dev"
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "LombokClarion\\Facades\\": "src/"
+        }
+    }
+}

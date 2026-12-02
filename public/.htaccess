@@ -1,0 +1,32 @@
+# LombokClarion front controller — Apache / LiteSpeed (finding D1).
+# Laragon ships Apache by default; without this file EVERY url 404s at the
+# Apache level ("Not Found" serif page) because the request never reaches
+# public/index.php. nginx/Docker do not read this file — their configs live
+# in deploy/ (docs/DEPLOYMENT.md).
+
+# No directory listings, no MultiViews content negotiation (it 404s POSTs
+# to extension-less routes in surprising ways).
+Options -Indexes -MultiViews
+
+DirectoryIndex index.php
+
+# Dotfiles (.env, .git, .htaccess itself) are never served.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Pass the Authorization header through to PHP under FPM/CGI (Apache does
+  # not forward it by default in those modes; token auth depends on it).
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # Existing files/directories are served as-is (favicon.ico, /assets/*).
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME} !-f
+  # Everything else is the front controller. REQUEST_URI stays the ORIGINAL
+  # client path, so the router and CSRF see exactly what the browser sent.
+  RewriteRule ^ index.php [L]
+</IfModule>
