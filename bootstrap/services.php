@@ -102,7 +102,11 @@ return function (): Container {
     // would capture a boot context no request ever sees (finding #41).
     $container->bind(\LombokClarion\Auth\Authenticate::class, [ServiceFactories::class, 'authenticate']);
     $container->singleton(\LombokClarion\Http\RequestContext::class, [ServiceFactories::class, 'requestContext']);
-    $container->bind(InMemoryRateLimitStore::class, [ServiceFactories::class, 'rateLimitStore']);
+    // LK-B02: the automatic pick (DB-backed on per-request runtimes, memory on
+    // long-running ones) binds to the INTERFACE; the concrete memory class keeps
+    // its own binding for consumers that explicitly want it.
+    $container->singleton(RateLimitStore::class, [ServiceFactories::class, 'rateLimitStore']);
+    $container->bind(InMemoryRateLimitStore::class, [ServiceFactories::class, 'inMemoryRateLimitStore']);
 
     // --- Storage (lombokclarion/storage) -----------------------------------
     // Interface → LocalStorage rooted at storage/app (ServiceFactories::storage).

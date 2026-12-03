@@ -25,6 +25,11 @@ final class ViewEngine
         private readonly string $templatesPath,
         private readonly string $cachePath,
         private readonly ViewCompiler $compiler = new ViewCompiler(),
+        // Finding LK-D04: the suffix was hardcoded '.lc.php' while the docs
+        // convention said otherwise — an app that names templates
+        // `.view.php` had to fork the engine. Default unchanged, override
+        // opt-in: new ViewEngine($templates, $cache, templateSuffix: '.view.php')
+        private readonly string $templateSuffix = '.lc.php',
     ) {
     }
 
@@ -100,7 +105,7 @@ final class ViewEngine
 
     private function ensureCompiled(string $name): string
     {
-        $sourcePath = $this->templatesPath . '/' . str_replace('.', '/', $name) . '.lc.php';
+        $sourcePath = $this->templatesPath . '/' . str_replace('.', '/', $name) . $this->templateSuffix;
         if (!is_file($sourcePath)) {
             throw new ViewException("View \"$name\" not found at $sourcePath.");
         }

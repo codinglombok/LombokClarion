@@ -79,12 +79,19 @@ php bin/lombokclarion migrate:status --connection=reporting
 
 ## make:migration
 
-**Signature:** `make:migration ClassName [--table=NAME]`
+**Signature:** `make:migration ClassName [--table=NAME] [--target=MODULE] | [--dir=PATH --namespace=NS]`
 
 Writes a migration class file from a stub. The stub **always** authors `down()`.
 
 **Options:**
 - `--table=NAME` — Generate `createTable`/`dropTable` bodies for that table. Must be a bare identifier (lowercase, digits, underscores).
+- `--target=MODULE` — Write into a named target configured once in the
+  command's console.php wiring (`targets: ['MasterData' => ['dir' => ..., 'namespace' => ...]]`).
+  Modular apps keep migrations per module (`src/<Module>/Infrastructure/Migrations`).
+- `--dir=PATH --namespace=NS` — one-off pair override (BOTH required together:
+  a lone flag is an error, never a guess — a generated file whose declared
+  namespace disagrees with its location is the bug this pair exists to
+  prevent). Relative paths resolve from the current directory.
 
 **Constraints:**
 - Class name must match `^[A-Z][A-Za-z0-9]*$` — no separators, so the declared namespace and the file's location cannot disagree and no path escape is expressible.
@@ -98,6 +105,10 @@ the `use` line and the `::class,` line for you to paste.
 ```bash
 php bin/lombokclarion make:migration CreateInvoicesTable
 php bin/lombokclarion make:migration CreateInvoicesTable --table=invoices
+php bin/lombokclarion make:migration CreateInvoicesTable --target=MasterData
+php bin/lombokclarion make:migration CreateInvoicesTable \
+    --dir=src/MasterData/Infrastructure/Migrations \
+    --namespace='Acme\\MasterData\\Infrastructure\\Migrations'
 ```
 
 ---
@@ -126,6 +137,12 @@ one-line description of what it writes (each seeder class declares
 That is where to look when a table "mysteriously" contains specific rows: a
 plain `seed` is deterministic by design (`--seed=N` regenerates byte-identical
 data, default seed `1`).
+
+**Seeders with dependencies** (the canonical case: a bootstrap-admin seeder
+that needs the Argon2id hasher) take an optional factory map on the runner —
+`factories: [InitialUsersSeeder::class => [AdminFactories::class, 'initialUsersSeeder']]`
+in bootstrap/console.php wiring — instead of building services inside `seed()`
+(finding LK-B03). Without factories, `new $class()` stays the default.
 
 **Why `--force` requires `--only=`:** re-running duplicates rows unless the
 seeder is idempotent, and nothing can promise that it is. Naming the seeder

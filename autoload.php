@@ -50,6 +50,37 @@ spl_autoload_register(function (string $class): void {
         'App\\'                      => __DIR__ . '/app/',
     ];
 
+    // Finding LK-D01: an application's own namespaces (Acme\, Acme\, ...) used
+    // to require editing THIS file — a framework file. The map is now
+    // extensible WITHOUT forking: put extra prefixes in an optional
+    // autoload.app.php at the project root (committed by the app, ignored by
+    // the framework):
+    //
+    //   return [
+    //       'Acme\' => __DIR__ . '/src/',
+    //   ];
+    //
+    // App entries merge AFTER the framework map, so they may also override a
+    // framework prefix (escape hatch; don't use it casually). When the app
+    // moves to Composer's autoloader, delete the shim AND this file together —
+    // no framework file was ever touched.
+    $appMapFile = __DIR__ . '/autoload.app.php';
+    if (is_file($appMapFile)) {
+        /** @var array<string, string> $appMap */
+        $appMap = require $appMapFile;
+        if (!is_array($appMap)) {
+            throw new RuntimeException('autoload.app.php must return an array of "Namespace\\" => directory.');
+        }
+        // Normalise: every framework map entry ends in '/', and the PSR-4
+        // concatenation below depends on it. An app author forgetting the
+        // trailing slash must not get a silently-missing class
+        // (dirNameDeep/Marker.php) — normalise here instead of documenting
+        // the trap.
+        foreach ($appMap as $prefix => $baseDir) {
+            $map[$prefix] = rtrim((string) $baseDir, '/') . '/';
+        }
+    }
+
     foreach ($map as $prefix => $baseDir) {
         if (str_starts_with($class, $prefix)) {
             $relative = substr($class, strlen($prefix));

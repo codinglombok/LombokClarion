@@ -22,6 +22,14 @@ Supporting files already in the repo:
 5. First admin user (there is no register route by design):
    `LOMBOKCLARION_PASSWORD='...' php bin/lombokclarion user:create admin@example.com`
    — password via env, never argv (argv is visible in `ps` and shell history).
+6. **Rate limiting is runtime-sensitive (finding LK-B02).** The in-memory
+   store resets on EVERY request under FPM/php -S/cgi (the container is
+   rebuilt per request), so limits and login lockouts would be a silent no-op.
+   The framework now auto-picks the DB-backed store (`rate_limit_buckets`,
+   created by `migrate`) on per-request runtimes; memory is used only on
+   long-running runtimes (Swoole/Roadrunner). `doctor --deep` warns when the
+   binding is memory-backed without justification. For horizontal scale across
+   many machines, bind a Redis implementation of `RateLimitStore`.
 
 ## Local dev server (U-S1-6)
 The #44 guard treats a MISSING `APP_ENV` as production and refuses to boot —

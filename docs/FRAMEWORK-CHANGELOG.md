@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased — project ERP feedback response (2026-12-02, round 2)
+
+Implements the framework-side findings from the project ERP project's second
+feedback round (`FEEDBACK-LOMBOKCLARION.md`: LK-B01…B05 bugs, LK-D01…D08
+design/DX). Triage: every GENERAL finding (applies to all consumers) is
+implemented here with locking tests (suite grew 515 → 550 tests, 1688 → 1779
+assertions, green); the app-specific findings and the E-idea list are the
+roadmap at the bottom.
+
+- **LK-B02 — in-memory rate limiting was a silent no-op on per-request runtimes** (highest priority). The container is rebuilt on EVERY request under FPM / php -S / cgi, so `InMemoryRateLimitStore`'s counters died with the request — five failed logins never locked anything out, and nothing errored. Fixes:
+  - New **`DatabaseRateLimitStore`** (`lombokclarion/security`): one generic table `rate_limit_buckets` (composite PK `bucket_key` + clock-aligned `window_started_at`), atomic upsert per driver (`ON DUPLICATE KEY UPDATE` / `ON CONFLICT DO UPDATE`), read scoped to the CURRENT window, opportunistic garbage collection. The key namespaces itself (the middleware composes `ip|method|path`; an app adds `lockout|<email>`).
+  - **`ServiceFactories::rateLimitStore()` auto-picks**: memory only on long-running container runtimes (Swoole/Roadrunner/workerman/frankenphp); DB-backed otherwise, when the table exists (created by `migrate` — the demo manifest gained `CreateRateLimitBucketsTable`); memory fallback without the table, with `doctor --deep` naming the fix instead of a request 500-ing.
+  - **`doctor --deep` warns** when the binding resolves to memory without a long-running runtime to justify it (LK-B02.2), and the `InMemoryRateLimitStore` docblock now states the per-request reality in full (LK-B02.3).
+  - Locking test drives TWO separate PDO handles ("two requests") through the same table and asserts the count survives — plus the real 429 on attempt N+1 through `RateLimit::perMinute`.
+- **LK-B01 — instance middleware in `extraRootIds` no longer fatals with a misleading hint.** The compiler's scalar-parameter error now explains the actual category error (instance middleware is a per-route value, never a container service; binding the scalar would bake one boot-time value into every request), and `optimize` auto-detects instance middleware in the route table, removes it from `extraRootIds`, and prints a `[skip]` warning instead of failing.
+- **LK-B03 — migrations and seeders can have dependencies.** Both runners accept an optional factory map (`factories: [InitialUsersSeeder::class => [AdminFactories::class, 'initialUsersSeeder']]` — same array-callable shape as ServiceFactories). Default stays `new $class()` (non-breaking); the loud not-a-Seeder error keeps its message. A bootstrap-admin seeder can now receive the Argon2id hasher instead of building it inside `seed()`.
+- **LK-B04 — `SchemaBuilder::execTrustedDdl(string)`**: the sanctioned escape hatch for driver-specific DDL a vocabulary can never cover — `REVOKE` (append-only hardening), `CREATE TRIGGER/VIEW/POLICY`, `EXCLUDE USING gist`, partial indexes — gated by `TrustedDdl::mark()` (DDL verbs only; `GRANT`/`REVOKE` added to the verb list). One schema decision stays in ONE place: the migration that created the table.
+- **LK-B05 — doctor checks what the hasher actually requires.** The Argon2id check now tests `defined('PASSWORD_ARGON2ID')` EXACTLY (the sodium extension alone does not provide it — the old `|| extension_loaded('sodium')` let a sodium-without-libargon2 build pass doctor and still die mid-pipeline after `migrate` had run), and the fix line names `user:create` AND hashing seeders.
+- **LK-D01 — `autoload.app.php`**: the PSR-4 shim reads an optional app-owned map file at the project root; adding `Acme\` (or any namespace) no longer edits a framework file, and moving to Composer later means deleting the shim and the map file together. Entries are normalised (trailing slash) and may override framework prefixes as an explicit escape hatch.
+- **LK-D02 — `make:migration` / `make:seeder` support modular apps**: `--target=Module` selects a named target configured once in console.php wiring (`targets: [...]`), or `--dir=PATH --namespace=NS` passes the pair inline (both required together — a lone flag is an error, never a guess).
+- **LK-D03 — `LazyMiddleware`**: instance middleware that carries SCALARS at boot and resolves SERVICES per request (`new LazyMiddleware(Authorize::class, ['permission' => 'audit.read'])`). Backed by a deliberately narrow `ContainerLocator` (set by `Kernel::handle()` per request; nothing else may read it). The boot-capture footgun and the class-string-can't-carry-scalars limitation are both gone; parameters match by name (then position), unsupplied class-typed parameters come from the container, missing required parameters throw an error naming the fix.
+- **LK-D04 — `ViewEngine::$templateSuffix`** (optional constructor param, default `.lc.php` unchanged): an app can name templates `.view.php` without forking the engine.
+- **LK-D05 — `QueryBuilder::insertOrIgnore(array): int`** with per-driver ignore clauses pinned by tests (`INSERT OR IGNORE` / `ON CONFLICT DO NOTHING` / `INSERT IGNORE`; an unknown driver is a loud error, never a plain INSERT). Idempotent seeders and dedup imports no longer hand-roll try/catch around UNIQUE violations.
+- **LK-D06 — `Route::public(true)` inline declaration.** `Router::get/post/put/patch/delete` now return the Route, so `$router->post('/hooks/github', [...])->public(true)` declares "intentionally public" IN routes.php — greppable, reviewable in the same diff — and `audit:security` reads it (the CLI `--public=` flag remains as the one-off override; the warning now names both forms).
+- **LK-D07 — `SchemaTypes` driver-aware column vocabulary** (`$schema->types()->pk() / timestampTz() / blob() / bool() / json() / text()`), built on the driver/grammar plumbing SchemaBuilder already had. ±20 dual-dialect tables no longer mean ±20 hand-maintained type variants. Pinned per driver by tests.
+- **LK-D08 — `QueryBuilder::insert($data, returning: 'id')`** for pgsql `RETURNING` (the reliable way to read a `SMALLSERIAL` id — `lastInsertId()` on pgsql needs a sequence name). On any other driver, passing `returning` is an ERROR, not a silent ignore.
+
+**Accepted, not implemented (roadmap — app-specific or v2.3-sized):**
+
+- **E-01 `appendOnly`** — `execTrustedDdl` (LK-B04) now covers the REVOKE half in-migration; the QueryBuilder-level guard (update/delete throwing on append-only tables) is tracked for `lombokclarion/audit` together with E-03.
+- **E-02 `DocumentNumberService`** (per-month per-type sequences, no reuse) — project ERP builds it in ADR-005; candidate for a framework-adjacent package after a second independent implementation.
+- **E-03 `HashChain`** (append + verify + report) — project ERP's implementation is the reference; candidate package `lombokclarion/audit`.
+- **E-04 Session↔Authenticate integration** — awaits the project ERP session policy (rotation on login, TTL, revoke-on-disable) being validated in production; integration lands after.
+- **E-05 pluggable rate limiter** — LK-B02 delivered the interface seam + DB implementation (this IS the pluggable step); Redis remains the documented production binding.
+- **E-06 `serve --watch`** (re-optimize on file change) — accepted for v2.3; needs a file-watch design that works identically on Windows.
+- **E-07 `make:usecase`** — accepted for v2.3 (Command + Handler + bus registration scaffolding).
+- **E-08 i18n Nusantara catalogs** (id-ID date/money formats) — tracked with the CLI-message i18n program (D14); the `validation` package's 24-locale pattern is the template.
+
+Docs translations note (i18n policy): the Indonesian `docs/i18n/id/README.md` and `DEPLOYMENT.md` predate this round; their tracked-version banners are updated in the same change that refreshes them (follow-up, not blocking).
+
 ## Unreleased — DX feedback response (2026-12-02)
 
 Implements the 2026-11-30 DX audit (18 findings, D1–D18: fresh-clone failures

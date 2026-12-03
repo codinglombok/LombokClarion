@@ -102,6 +102,13 @@ return function (Container $container): ConsoleKernel {
                 );
             },
             assetSourceDirs: [dirname(__DIR__) . '/resources'],
+            // `doctor --deep` verifies the SAME store the app resolves, so
+            // its verdict cannot disagree with runtime behaviour (LK-B02):
+            // memory-backed on a per-request runtime means the limiter is a
+            // silent no-op and the warning names the fix.
+            rateLimitStoreProbe: static function () use ($c) {
+                return $c->get(\LombokClarion\Security\RateLimitStore::class);
+            },
         );
     });
 
