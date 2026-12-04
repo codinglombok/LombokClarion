@@ -43,4 +43,18 @@ final class QueryBus
     {
         return isset($this->handlers[$queryClass]);
     }
+
+    /**
+     * Finding LK-D10 — read-only view of the registration map, same
+     * discipline as CommandBus::handlers(): lets `lombokclarion optimize`
+     * see which handler classes will be resolved at request time, so a
+     * handler registered here cannot silently exist on dev boot and blow
+     * up on compiled boot.
+     *
+     * @return array<class-string, class-string> query => handler
+     */
+    public function handlers(): array
+    {
+        return $this->handlers;
+    }
 }

@@ -60,6 +60,15 @@ final class CompiledContainer implements ContainerInterface
         }
 
         if (!isset($this->definitions[$id])) {
+            // Finding LK-D10 — an existing CONCRETE class gets a different
+            // message from an unbound interface: dev boot autowires concrete
+            // classes, so "bind the interface" advice would send the developer
+            // the wrong way. The concrete variant names the bus/extraRootIds
+            // paths that actually fix compiled-boot gaps.
+            if (class_exists($id)) {
+                throw NotFoundException::forConcreteClass($id);
+            }
+
             throw NotFoundException::forId($id);
         }
 

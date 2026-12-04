@@ -392,7 +392,7 @@ php bin/lombokclarion doctor --deep   # + route fingerprint + asset freshness
 
 ## optimize
 
-**Signature:** `optimize`
+**Signature:** `optimize [--no-parity-probe]`
 
 Pre-compiles framework artifacts for production deployments, eliminating
 reflection and parsing on every request:
@@ -403,8 +403,31 @@ reflection and parsing on every request:
 - `storage/assets.manifest.php` — Asset hash manifest
 - Published assets in `public/assets/` — Hashed CSS/JS with cache-busting
 
+**Finding LK-D10 — dev/compiled boot parity.** The dev container autowires
+concrete classes; the compiled container only knows what it compiled.
+`optimize` closes that gap three ways:
+
+- `CommandBus`/`QueryBus` handler registrations are collected (from the bus
+  in the dev container, or from the bus passed explicitly to OptimizeCommand)
+  and their handler ids are added to the compile roots automatically, printed
+  as `[root] ...` lines. A bus that is not reachable is reported as
+  `[skip] ...` with the manual fix — `optimize` does not fail.
+- The compiled-boot `NotFoundException` for an existing CONCRETE class now
+  names the three real fixes (bus / extraRootIds / explicit bind) instead of
+  the interface-shaped advice.
+- A parity probe resolves every candidate id (bindings + roots + bus
+  handlers) from BOTH containers and prints mismatches as `[parity]` lines.
+  Externally-provided ids (PDO, ConnectionManager) are installed into the
+  probe container exactly as request boot does, so services depending on
+  live handles are not false positives. Report-only: exit stays 0.
+
+**Options:**
+- `--no-parity-probe` — Skip the parity probe (the probe instantiates each
+  service once on the deploy machine; factories that must not run there can
+  skip it).
+
 **Exit codes:**
-- `0` — Compilation successful
+- `0` — Compilation successful (parity mismatches are reported, not fatal)
 
 **Example:**
 ```bash
