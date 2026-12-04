@@ -38,7 +38,7 @@ test('LK-D02: make:migration --target= writes into the module dir with the modul
         $root . '/app/Infrastructure/Persistence/Migrations',
         'App\\Infrastructure\\Persistence\\Migrations',
         targets: [
-            'MasterData' => ['dir' => $moduleDir, 'namespace' => 'Acme\\MasterData\\Infrastructure\\Migrations'],
+            'MasterData' => ['dir' => $moduleDir, 'namespace' => 'App\\MasterData\\Infrastructure\\Migrations'],
         ],
     );
 
@@ -52,7 +52,7 @@ test('LK-D02: make:migration --target= writes into the module dir with the modul
     assertTrue(is_file($moduleDir . '/CreateInvoicesTable.php'));
 
     $source = (string) file_get_contents($moduleDir . '/CreateInvoicesTable.php');
-    assertStringContainsString('namespace Acme\\MasterData\\Infrastructure\\Migrations;', $source);
+    assertStringContainsString('namespace App\\MasterData\\Infrastructure\\Migrations;', $source);
     assertStringContainsString('implements Migration', $source);
 });
 
@@ -74,7 +74,7 @@ test('LK-D02: make:migration --dir + --namespace inline pair works (relative dir
         $exit = $command->run([
             'CreateSessionsTable',
             '--dir=.',
-            '--namespace=Acme\\Identity\\Infrastructure\\Migrations',
+            '--namespace=App\\Identity\\Infrastructure\\Migrations',
         ]);
         $output = ob_get_clean();
     } finally {
@@ -83,7 +83,7 @@ test('LK-D02: make:migration --dir + --namespace inline pair works (relative dir
 
     assertSame(0, $exit, $output);
     $source = (string) file_get_contents($moduleDir . '/CreateSessionsTable.php');
-    assertStringContainsString('namespace Acme\\Identity\\Infrastructure\\Migrations;', $source);
+    assertStringContainsString('namespace App\\Identity\\Infrastructure\\Migrations;', $source);
 });
 
 test('LK-D02: a LONE --dir (or --namespace) is an error, never a guess', function () {
@@ -120,7 +120,7 @@ test('LK-D02: make:seeder --target= works identically', function () {
         $root . '/app/Infrastructure/Persistence/Seeders',
         'App\\Infrastructure\\Persistence\\Seeders',
         targets: [
-            'MasterData' => ['dir' => $moduleDir, 'namespace' => 'Acme\\MasterData\\Infrastructure\\Seeders'],
+            'MasterData' => ['dir' => $moduleDir, 'namespace' => 'App\\MasterData\\Infrastructure\\Seeders'],
         ],
     );
 
@@ -130,7 +130,7 @@ test('LK-D02: make:seeder --target= works identically', function () {
 
     assertSame(0, $exit, $output);
     $source = (string) file_get_contents($moduleDir . '/SeedInvoices.php');
-    assertStringContainsString('namespace Acme\\MasterData\\Infrastructure\\Seeders;', $source);
+    assertStringContainsString('namespace App\\MasterData\\Infrastructure\\Seeders;', $source);
     assertStringContainsString('implements Seeder', $source);
     assertStringContainsString('public static function description()', $source);
 });

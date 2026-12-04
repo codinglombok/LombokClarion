@@ -50,7 +50,7 @@ spl_autoload_register(function (string $class): void {
         'App\\'                      => __DIR__ . '/app/',
     ];
 
-    // Finding LK-D01: an application's own namespaces (Acme\, Acme\, ...) used
+    // Finding LK-D01: an application's own namespaces (App\, Acme\, ...) used
     // to require editing THIS file — a framework file. The map is now
     // extensible WITHOUT forking: put extra prefixes in an optional
     // autoload.app.php at the project root (committed by the app, ignored by

@@ -1,13 +1,19 @@
 # Changelog
 
-## Unreleased — project ERP feedback response (2026-12-02, round 2)
+## Unreleased — project ERP feedback response (2026-12-02, round 2; round-3 addendum 2026-12-04)
 
-Implements the framework-side findings from the project ERP project's second
+Implements the framework-side findings from the ERP project's second
 feedback round (`FEEDBACK-LOMBOKCLARION.md`: LK-B01…B05 bugs, LK-D01…D08
 design/DX). Triage: every GENERAL finding (applies to all consumers) is
 implemented here with locking tests (suite grew 515 → 550 tests, 1688 → 1779
 assertions, green); the app-specific findings and the E-idea list are the
-roadmap at the bottom.
+roadmap at the bottom. **Round 3 (2026-12-04):** project ERP adopted and verified
+round 2 in full (feedback §5) and reported one new minor finding — LK-D09,
+implemented below; suite is now 555 tests / 1794 assertions.
+
+### Round-3 addendum
+
+- **LK-D09 — declared CSRF exemption for token-API routes.** `Route::csrfExempt(true)` (inline, the greppable form — same discipline as LK-D06's `public()`) and `audit:security --csrf-exempt=METHOD:/path` (one-off override) silence the missing-CSRF **finding** for a mutating route that deliberately authenticates by a non-ambient credential (`Authorization: Bearer`): there is no ambient cookie, so CSRF has nothing to defend — but an UNdeclared absence keeps failing the audit, so "forgot the middleware" and "excluded on purpose" stay distinguishable. The finding message names both declaration forms; the exemption is scoped to CSRF only (an undeclared auth gap on the same route still warns, pinned by test).
 
 - **LK-B02 — in-memory rate limiting was a silent no-op on per-request runtimes** (highest priority). The container is rebuilt on EVERY request under FPM / php -S / cgi, so `InMemoryRateLimitStore`'s counters died with the request — five failed logins never locked anything out, and nothing errored. Fixes:
   - New **`DatabaseRateLimitStore`** (`lombokclarion/security`): one generic table `rate_limit_buckets` (composite PK `bucket_key` + clock-aligned `window_started_at`), atomic upsert per driver (`ON DUPLICATE KEY UPDATE` / `ON CONFLICT DO UPDATE`), read scoped to the CURRENT window, opportunistic garbage collection. The key namespaces itself (the middleware composes `ip|method|path`; an app adds `lockout|<email>`).
@@ -18,7 +24,7 @@ roadmap at the bottom.
 - **LK-B03 — migrations and seeders can have dependencies.** Both runners accept an optional factory map (`factories: [InitialUsersSeeder::class => [AdminFactories::class, 'initialUsersSeeder']]` — same array-callable shape as ServiceFactories). Default stays `new $class()` (non-breaking); the loud not-a-Seeder error keeps its message. A bootstrap-admin seeder can now receive the Argon2id hasher instead of building it inside `seed()`.
 - **LK-B04 — `SchemaBuilder::execTrustedDdl(string)`**: the sanctioned escape hatch for driver-specific DDL a vocabulary can never cover — `REVOKE` (append-only hardening), `CREATE TRIGGER/VIEW/POLICY`, `EXCLUDE USING gist`, partial indexes — gated by `TrustedDdl::mark()` (DDL verbs only; `GRANT`/`REVOKE` added to the verb list). One schema decision stays in ONE place: the migration that created the table.
 - **LK-B05 — doctor checks what the hasher actually requires.** The Argon2id check now tests `defined('PASSWORD_ARGON2ID')` EXACTLY (the sodium extension alone does not provide it — the old `|| extension_loaded('sodium')` let a sodium-without-libargon2 build pass doctor and still die mid-pipeline after `migrate` had run), and the fix line names `user:create` AND hashing seeders.
-- **LK-D01 — `autoload.app.php`**: the PSR-4 shim reads an optional app-owned map file at the project root; adding `Acme\` (or any namespace) no longer edits a framework file, and moving to Composer later means deleting the shim and the map file together. Entries are normalised (trailing slash) and may override framework prefixes as an explicit escape hatch.
+- **LK-D01 — `autoload.app.php`**: the PSR-4 shim reads an optional app-owned map file at the project root; adding `App\` (or any namespace) no longer edits a framework file, and moving to Composer later means deleting the shim and the map file together. Entries are normalised (trailing slash) and may override framework prefixes as an explicit escape hatch.
 - **LK-D02 — `make:migration` / `make:seeder` support modular apps**: `--target=Module` selects a named target configured once in console.php wiring (`targets: [...]`), or `--dir=PATH --namespace=NS` passes the pair inline (both required together — a lone flag is an error, never a guess).
 - **LK-D03 — `LazyMiddleware`**: instance middleware that carries SCALARS at boot and resolves SERVICES per request (`new LazyMiddleware(Authorize::class, ['permission' => 'audit.read'])`). Backed by a deliberately narrow `ContainerLocator` (set by `Kernel::handle()` per request; nothing else may read it). The boot-capture footgun and the class-string-can't-carry-scalars limitation are both gone; parameters match by name (then position), unsupplied class-typed parameters come from the container, missing required parameters throw an error naming the fix.
 - **LK-D04 — `ViewEngine::$templateSuffix`** (optional constructor param, default `.lc.php` unchanged): an app can name templates `.view.php` without forking the engine.
@@ -43,7 +49,7 @@ Docs translations note (i18n policy): the Indonesian `docs/i18n/id/README.md` an
 ## Unreleased — DX feedback response (2026-12-02)
 
 Implements the 2026-11-30 DX audit (18 findings, D1–D18: fresh-clone failures
-on Laragon/Apache/Windows + the project ERP porting lessons) on the framework
+on Laragon/Apache/Windows + the ERP-program gizi porting lessons) on the framework
 side. Every fix ships with locking tests (suite grew 465 → 515 tests,
 1556 → 1688+ assertions, still green; the only skipped tests are the same
 10 extension-gated ones).
@@ -119,7 +125,7 @@ side. Every fix ships with locking tests (suite grew 465 → 515 tests,
 - **D16 — E2E methodology**: the "login works but the first authenticated page
   500s" class is guarded by the new real-HTTP smoke test pattern (see
   ServeCommandTest) — unit-green suites miss exactly this combination.
-  (App-level SuperAdmin/SPPG binding fix lives in the application repo.)
+  (App-level SuperAdmin/program gizi binding fix lives in the application repo.)
 - **D17 — driver-aware DDL quoting** (P0): `SchemaBuilder` quotes every DDL
   identifier through the ACTIVE driver grammar (`GrammarFactory`): backticks
   on mysql/mariadb — ANSI double quotes are string literals under MySQL's

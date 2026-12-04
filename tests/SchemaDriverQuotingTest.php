@@ -143,21 +143,21 @@ test('D17: quoteColumn() quotes driver-aware for hand-written constraint fragmen
     // there, and global backticks break sqlite/pgsql. The migration quotes
     // the column itself, driver-aware.
     $mysql->createTable('settings', [
-        'sppg_id' => 'VARCHAR(32) NOT NULL',
+        'outlet_id' => 'VARCHAR(32) NOT NULL',
         'key' => 'VARCHAR(128) NOT NULL',
-    ], ['UNIQUE (sppg_id, ' . $mysql->quoteColumn('key') . ')']);
+    ], ['UNIQUE (outlet_id, ' . $mysql->quoteColumn('key') . ')']);
 
     $sqlite->createTable('settings', [
-        'sppg_id' => 'VARCHAR(32) NOT NULL',
+        'outlet_id' => 'VARCHAR(32) NOT NULL',
         'key' => 'VARCHAR(128) NOT NULL',
-    ], ['UNIQUE (sppg_id, ' . $sqlite->quoteColumn('key') . ')']);
+    ], ['UNIQUE (outlet_id, ' . $sqlite->quoteColumn('key') . ')']);
 
     assertSame(
-        'CREATE TABLE `settings` (`sppg_id` VARCHAR(32) NOT NULL, `key` VARCHAR(128) NOT NULL, UNIQUE (sppg_id, `key`))',
+        'CREATE TABLE `settings` (`outlet_id` VARCHAR(32) NOT NULL, `key` VARCHAR(128) NOT NULL, UNIQUE (outlet_id, `key`))',
         $mysqlPdo->statements[0]
     );
     assertSame(
-        'CREATE TABLE "settings" ("sppg_id" VARCHAR(32) NOT NULL, "key" VARCHAR(128) NOT NULL, UNIQUE (sppg_id, "key"))',
+        'CREATE TABLE "settings" ("outlet_id" VARCHAR(32) NOT NULL, "key" VARCHAR(128) NOT NULL, UNIQUE (outlet_id, "key"))',
         $sqlitePdo->statements[0]
     );
 });

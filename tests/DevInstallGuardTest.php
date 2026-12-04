@@ -29,13 +29,13 @@ test('D3.1: Laragon root shim (/public/index.php) is fine', function () {
 
 test('D3.1: a sub-directory install is detected and the message names the fixes', function () {
     $message = DevInstallGuard::violation([
-        'SCRIPT_NAME' => '/erp-app-lc/public/index.php',
-        'REQUEST_URI' => '/erp-app-lc/login',
+        'SCRIPT_NAME' => '/erp-lc/public/index.php',
+        'REQUEST_URI' => '/erp-lc/login',
     ], 'local');
 
     assertTrue(is_string($message));
     assertStringContainsString('Sub-directory install detected', $message);
-    assertStringContainsString('/erp-app-lc', $message);
+    assertStringContainsString('/erp-lc', $message);
     assertStringContainsString('<folder>.test', $message);
     assertStringContainsString('lombokclarion serve', $message);
     assertStringContainsString('docs/DEPLOYMENT.md', $message);

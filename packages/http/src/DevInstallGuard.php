@@ -8,7 +8,7 @@ namespace LombokClarion\Http;
  * Detects a sub-directory install and returns the actionable error for it —
  * finding D3.1. The framework serves from the DOMAIN ROOT only: routes match
  * the full REQUEST_URI and asset URLs render absolute (`/assets/...`), so
- * `http://localhost/erp-app-lc/login` can never match a route, and every
+ * `http://localhost/erp-lc/login` can never match a route, and every
  * asset 404s. Without this guard the developer blames the (new) .htaccess,
  * when the installation shape is the actual problem.
  *

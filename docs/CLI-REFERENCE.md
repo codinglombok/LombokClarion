@@ -108,7 +108,7 @@ php bin/lombokclarion make:migration CreateInvoicesTable --table=invoices
 php bin/lombokclarion make:migration CreateInvoicesTable --target=MasterData
 php bin/lombokclarion make:migration CreateInvoicesTable \
     --dir=src/MasterData/Infrastructure/Migrations \
-    --namespace='Acme\\MasterData\\Infrastructure\\Migrations'
+    --namespace='App\\MasterData\\Infrastructure\\Migrations'
 ```
 
 ---
@@ -238,7 +238,7 @@ LOMBOKCLARION_PASSWORD='MySecurePassword123!' php bin/lombokclarion user:create 
 
 ## audit:security
 
-**Signature:** `audit:security [--public=METHOD:/path] [--strict]`
+**Signature:** `audit:security [--public=METHOD:/path] [--csrf-exempt=METHOD:/path] [--strict]`
 
 Validates security configuration and detects common misconfigurations:
 
@@ -250,6 +250,16 @@ Validates security configuration and detects common misconfigurations:
 **Options:**
 - `--public=METHOD:/path` — Declare a mutating route as intentionally
   unauthenticated (e.g., `--public=POST:/login`). Can be used multiple times.
+- `--csrf-exempt=METHOD:/path` — Declare a mutating route as intentionally
+  CSRF-exempt (finding LK-D09): the token-API case. A route authenticating by
+  `Authorization: Bearer` has no ambient cookie credential, so there is
+  nothing for CSRF to defend — but the ABSENCE of the middleware must still
+  be declared, so a FORGOT-middleware stays a finding. Prefer the inline
+  declaration `$router->post(...)->csrfExempt(true)` (greppable, reviewed in
+  the same diff as the route); the flag is the one-off override. The only
+  acceptable reason to write it: "this route authenticates by a non-ambient
+  credential". If the route later reads the session cookie, remove the
+  exemption — the audit finding returning is that reminder.
 - `--strict` — Treat warnings (unauthenticated mutating routes) as failures
   (exit 1). Useful for codebases that have triaged all warnings.
 
