@@ -210,3 +210,31 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   metapackage was the only one of 19 without a path repository entry).
   **333 tests** (300 + 33), gates 1–3 green with no new `audit:security`
   warnings; PHPStan still unverified here.
+
+- **Vendor sync (2026-12-06, r4.2)** — adopted the fixed upstream artifacts referenced by
+  the integrator feedback docs; three syncs in one pass. **(1) LombokCSS v0.1.13 → v0.1.14**
+  (FEEDBACK-LOMBOKCSS CS-D01/D02/D03/D05 + the audit's critical dark-overlay fix): vendored
+  dist now carries the `:lang()` typography hook, per-theme `color-scheme` + auto-dark
+  preset pairs behind a `:where()` guard (intrinsically-dark presets no longer collapse
+  under an OS-dark generic overlay), `@page` A4 print setup, and a version banner inside
+  the artifact; `optimize` re-published the content-hashed copy
+  (`lombok.min.17ed777e6310.css`). The quiet-editorial preset stays framework-side
+  (upstream adopted it into the community registry, not the bundle). **(2) LombokCharts
+  v0.1.0 → v0.1.10 (post-audit build)** — the LC-D01/D02/D03 fix set: `config.format`
+  per-chart formatter hooks + `Intl` factories (`intlCurrency('id-ID','IDR')`), fail-loud
+  data validation plus a public `validate()`, `toPNG(scale)` print export, and
+  `prefers-reduced-motion` honored; re-published as
+  `lombok-charts.umd.min.ad1a8cbf92c6.js`. **(3) table-sheet PHP port synced to upstream
+  TS v1.0.2 behavior** (FEEDBACK-LOMBOKTABLESHEET TS-D01/D02/D03/D05 — upstream ships
+  these only on the TS side, PHP/Go land in its v1.1.0, so the port was applied here from
+  `formats/coerce.ts` + `csv.ts`): new `Formats\Coerce` with locale-aware
+  `parseLocaleNumber` (strict 3-digit grouping — id-ID `1.234.567,89` now imports as
+  1234567.89 instead of a string), `coerceCell`, `sniffDelimiter`, `stripBom`;
+  `CsvCodec::decode` gained non-breaking named params (`locale` now actually drives
+  coercion, `coercion: 'none'` for master data, per-column `columnTypes` overrides
+  producing `ImportWarning{row, col}`, `delimiter: 'auto'`, a `maxRows` guard defaulting
+  to 2,000,000) and always strips a leading UTF-8 BOM; `encode` gained opt-in
+  `escapeFormulas` (`'`-prefix on `=`/`+`/`-`/`@` string cells, numbers untouched) and
+  `bom`; decode still can never produce formula cells (pinned by test). 14 locking tests
+  mirror upstream `formats.test.ts`. **663 tests / 2076 assertions green** (was
+  649/2012); container parity probe 32 ids, 0 mismatches.
