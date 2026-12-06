@@ -11,6 +11,32 @@ roadmap at the bottom. **Round 3 (2026-12-04):** project ERP adopted and verifie
 round 2 in full (feedback §5) and reported one new minor finding — LK-D09,
 implemented below; suite is now 555 tests / 1794 assertions.
 
+### Round-4 patch (2026-12-06, adoption verification)
+
+- **`doctor` now mirrors the boot's `.env` load for the root it diagnoses.**
+  `DoctorCommand` judged APP_ENV / APP_KEY / DB_* from the PROCESS environment
+  only — but the #44 guard it claims to mirror always runs AFTER
+  `autoload.php` has loaded the project `.env` (bootstrap/env.php) into that
+  environment. Point doctor at a root other than the boot cwd (a CI job, a
+  deploy-box check, or the tests' temp app roots) and it silently ignored
+  that root's `.env`, reporting verdicts the real boot would never reach:
+  three `DoctorDeepTest` cases that write a valid APP_KEY into their temp
+  root's `.env` then expect `doctor --deep` to pass FAILED on any clean
+  checkout (`[FAIL] APP_KEY missing … while APP_ENV=testing`) — they could
+  only pass on a machine whose runner happened to carry a real APP_KEY in
+  the process environment. Fix: `run()` loads `rootDir/.env` through
+  `bootstrap/env.php` — the diagnosed root's own copy first, then the
+  monorepo's (temp roots ship a `.env` but no `bootstrap/`), neither
+  present = process environment only, the pre-patch behaviour — with the
+  same "the real environment always wins" semantics, so an exported secret
+  still beats the file and a missing `.env` stays a normal state. An
+  optional `envLoader` constructor param overrides the resolution (same
+  injectable-closure shape as `routeFingerprint` / `rateLimitStoreProbe`).
+  Verified: full suite via `tests/run-all.php` — 649 tests / 2012
+  assertions, 0 failures (616 / 1950 excluding the vendored LombokTableSheet
+  tests); `doctor`, `optimize` (parity probe: 32 ids checked, 0 mismatches),
+  `audit:sql` and `audit:security` all pass on a fresh smoke copy.
+
 ### Round-4 addendum (2026-12-04, Fase 2 Master Data)
 
 - **LK-D10 — dev/compiled boot parity for runtime-resolved concrete classes.** The dev container autowires concrete classes; the compiled container only knows what it compiled — so a CommandBus/QueryBus handler registered only on the bus worked in dev and threw NotFoundException in production (project ERP: 14 use-case handlers had to be listed in extraRootIds by hand; forgetting one = 500 on the optimized path only). Three-part fix: (1) `CommandBus::handlers()`/`QueryBus::handlers()` expose the registration map, and `optimize` collects handler ids from the bus (dev-container-resolved by default, explicit param optional) and adds them to the compile roots with `[root]` lines — an unreachable bus is a `[skip]` with the manual fix, not a failure; (2) `NotFoundException::forConcreteClass()` gives compiled-boot misses of existing CONCRETE classes the three real fixes (bus / extraRootIds / explicit bind) while the interface message stays byte-identical; (3) a parity probe in `optimize` resolves every candidate id (bindings + roots + bus handlers) from BOTH containers and reports `[parity]` mismatches instead of silence — externally-provided ids are installed into the probe container exactly as request boot does, so live-handle dependencies are not false positives. Report-only (exit 0); `--no-parity-probe` opts out. Suite 555 → 562 tests / 1794 → 1824 assertions; demo `optimize` now prints "32 ids checked, 0 mismatches — dev and compiled boot agree".
