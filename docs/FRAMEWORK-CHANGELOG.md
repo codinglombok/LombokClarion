@@ -10,6 +10,38 @@ assertions, green); the app-specific findings and the E-idea list are the
 roadmap at the bottom. **Round 3 (2026-12-04):** project ERP adopted and verified
 round 2 in full (feedback §5) and reported one new minor finding — LK-D09,
 implemented below; suite is now 555 tests / 1794 assertions.
+**Round 5 (2026-12-07):** ERP Fase 3 Payroll adopted the r4.2 vendor sync
+(table-sheet PHP v1.0.2 drives the ledger export) and reported one new finding —
+LK-D11, implemented below; suite is now 671 tests / 2107 assertions.
+
+### Round-5 patch (2026-12-07, Fase 3 Payroll — LK-D11)
+
+- **`QueryBuilder` gains join-projection aliases: `FROM … AS` and `col AS result`.**
+  ERP's Fase 3 read projections (`worker_attendance wa JOIN workers w …` with
+  display labels) hit two walls: the identifier validator rejected
+  `'worker_attendance wa'` as a TABLE name — correct in itself, but there was
+  no entry point for a FROM alias — and `select('wa.id AS id')` quoted the
+  whole string as ONE identifier (`"wa"."id AS id"`), while unaliased join
+  columns collapsed in `PDO::FETCH_ASSOC` (every table's `id` kept only the
+  last). The fix gives both concepts explicit slots instead of loosening the
+  validator: `new QueryBuilder($pdo, 'worker_attendance', alias: 'wa')` (the
+  alias is validated like any identifier and only affects the SELECT FROM —
+  insert/update/delete keep the bare table name), `selectAs(['wa.id' => 'id',
+  'w.full_name' => 'worker_name'])` (keys go through the same qualifyColumn()
+  path; values must be plain identifiers, validated + quoted), and
+  `join()/leftJoin(..., alias: 'w')` renders `JOIN "workers" AS "w"`. The
+  free-space attempts that were wrong before are STILL wrong now —
+  `'worker_attendance wa'` as a table, `'wa wa'`/'"w"'/'bad alias' as an alias,
+  and `selectAs([])` all throw `QueryException`. ERP's exact Fase-3 projection
+  (4 tables, 3 aliased joins, LEFT JOIN school, distinct result keys) is pinned
+  end-to-end on real SQLite in `tests/LkFeedbackD11Test.php` — 8 tests, incl.
+  the MySQL-grammar variant and the update-with-alias-stays-bare-table case.
+  Drop-in verified: with only `QueryBuilder.php` copied into the ERP's vendored
+  `packages/`, the ERP v0.4.0 suite stays 104 tests / 371 assertions green, so
+  TD-30 (three repository methods on raw PDO prepared) can move back onto the
+  builder. Framework suite: 663 → 671 tests / 2076 → 2107 assertions, 0
+  failures; gates on a fresh smoke copy: `doctor` all checks passed, parity
+  probe 32 ids / 0 mismatches, `audit:sql` and `audit:security` no issues.
 
 ### Round-4 patch (2026-12-06, adoption verification)
 

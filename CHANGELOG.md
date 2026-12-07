@@ -238,3 +238,19 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   `bom`; decode still can never produce formula cells (pinned by test). 14 locking tests
   mirror upstream `formats.test.ts`. **663 tests / 2076 assertions green** (was
   649/2012); container parity probe 32 ids, 0 mismatches.
+
+- **LK-D11 (2026-12-07, ERP Fase 3 Payroll)** — `QueryBuilder` join projections:
+  `new QueryBuilder($pdo, 'worker_attendance', alias: 'wa')` renders
+  `FROM "worker_attendance" AS "wa"` (alias validated like any identifier,
+  SELECT only — insert/update/delete keep the bare table), `selectAs(['wa.id' =>
+  'id', 'w.full_name' => 'worker_name'])` renders properly-split aliased columns
+  (`select('wa.id AS id')` quoted the whole string as ONE identifier), and
+  `join()/leftJoin(..., alias: 'w')`. Invalid identifiers (spaces, dots, quotes
+  in aliases) still throw `QueryException`; ERP's exact 4-table Fase-3
+  projection is pinned end-to-end on SQLite plus the MySQL-grammar variant
+  (8 tests in `tests/LkFeedbackD11Test.php`). Drop-in verified against ERP
+  v0.4.0: its 104-test suite stays green with only `QueryBuilder.php` copied
+  over — TD-30 (raw-PDO projection workarounds) can move back onto the
+  builder. **671 tests / 2107 assertions green**; doctor / parity probe (32
+  ids, 0 mismatches) / `audit:sql` / `audit:security` all pass on a fresh
+  smoke copy.
