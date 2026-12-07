@@ -300,3 +300,26 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   added: any `@word` can be legitimate template text (email, CSS `@media`),
   so the pass-through failure mode stays and is now documented. No framework
   code changed; suite unchanged at 677 tests / 2129 assertions.
+
+- **LK-D14 (2026-12-07, ERP Fase 7 Impor Excel & Cut-over)** — the controller
+  invocation contract is now enforced with direction, and the Request
+  property-access footgun is disarmed. Controllers are ALWAYS invoked with
+  `($request)` only; route placeholders arrive via `$request->attribute()`.
+  A two-argument controller (other frameworks' convention) used to die at
+  HTTP as a raw `ArgumentCountError` while unit tests stayed green (they
+  call the handler directly) — exactly the ERP Fase 7 trap. Now
+  `Kernel::dispatch` reflects the method and fails with a `RuntimeException`
+  naming the method, the offending parameters, the per-param fix
+  (`$template → $request->attribute('template')`), the matched route, and
+  HOW-TO §3c; defaulted/variadic parameters stay satisfied by the
+  single-argument call. `Request::__get` keeps `$request->ip` working as a
+  compat shim (exactly `ip()`; no deprecation emitted — this environment
+  class prints deprecations into the body too) and turns every other unknown
+  property into a `LogicException` naming the real methods — the ERP's
+  "Undefined property" warning used to print INTO the response body under
+  display_errors=On, shipping a corrupt "200" (mechanism verified by
+  execution). `docs/HOW-TO.md` gains §3c "Controller & route params" (the
+  contract, `attribute()`, the `{id:int}` narrowing+cast table, the verbatim
+  guard message, the deliberately-not-proxy-aware `ip()`, the
+  display_errors note). Suite: **684 tests / 2159 assertions green**
+  (LkFeedbackD14Test, 7 tests).

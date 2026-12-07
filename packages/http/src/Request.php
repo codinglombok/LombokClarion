@@ -95,6 +95,35 @@ final class Request
     }
 
     /**
+     * Finding LK-D14 — property ACCESS is not the Request API. `ip()` and
+     * `attribute()` are METHODS; the members are `readonly` (or private, for
+     * `$attributes`). ERP Fase 7 hit both traps: `$request->ip` (habit from
+     * other frameworks) emitted a PHP "Undefined property" WARNING which,
+     * with display_errors=On, prints INTO the response body before the JSON
+     * — a corrupt "200" that fails visibly, not loudly. Two-part disarm:
+     *
+     *  - `ip` keeps working as a compat shim (exactly what ip() returns) —
+     *    no deprecation is emitted because this sandbox class of environment
+     *    prints deprecations to the body too; the canonical form stays
+     *    ip() (docs/HOW-TO.md §3c).
+     *  - any OTHER unknown property becomes a loud LogicException naming
+     *    the real methods — rendered as a 500 by the ErrorHandler, never a
+     *    contaminated 200.
+     */
+    public function __get(string $name): mixed
+    {
+        if ($name === 'ip') {
+            return $this->ip();
+        }
+
+        throw new \LogicException(sprintf(
+            'Request has no property "$%s". Request data is read through methods: header(), ip(), input(), attribute() —'
+            . ' see docs/HOW-TO.md §3c "Controller & route params".',
+            $name,
+        ));
+    }
+
+    /**
      * Client address as the runtime reported it (REMOTE_ADDR), or null for a
      * hand-built Request that did not set one.
      *

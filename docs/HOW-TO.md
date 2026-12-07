@@ -289,6 +289,78 @@ Nama view: titik → direktori bersarang (`render('dash.bi.panel')` membaca
 `dash/bi/panel.lc.php` — suffix mengikuti parameter konstruktor
 `ViewEngine`, default `.lc.php`, app bisa `.view.php` — LK-D04).
 
+### 3c. Controller & route params (LK-D14)
+
+**Kontrak invokasi: controller SELALU dipanggil dengan `($request)` SAJA.**
+Tidak ada injeksi param ke signature — konvensi framework lain
+(`public function store(Request $request, string $template)`) tidak akan
+pernah menerima argumen keduanya. Param route dibaca dari request:
+
+```php
+// routes.php
+$router->post('/api/v1/imports/{template}', [ImportController::class, 'store']);
+$router->get('/imports/{id:int}/rows', [ImportController::class, 'rows']);
+```
+
+```php
+// Controller — satu-satunya parameter adalah Request
+public function store(Request $request): Response
+{
+    $template = $request->attribute('template');   // {template} → attribute('template')
+    $id = $request->attribute('id');               // {id:int} → attribute('id') — SUDAH int
+}
+```
+
+**Signature yang salah gagal dengan arah perbaikan, bukan fatal mentah.**
+Sebelum r4.6, `store(Request $request, string $template)` menghasilkan
+`ArgumentCountError` PHP mentah ("Too few arguments … 1 passed … exactly 2
+expected") — dan unit test tetap hijau karena test memanggil handler
+langsung; kontrak ini ditegakkan di `Kernel::dispatch`. Sekarang guard
+refleksi menolak dispatch dengan pesan yang menyebut param, mekanisme, dan
+route-nya:
+
+```
+App\Import\Infrastructure\Http\ImportController::store() declares required argument(s)
+beyond the Request ($template), but controllers are invoked with $request ONLY.
+Route parameters are read from the request: $template → $request->attribute('template')
+(route POST /api/v1/imports/{template} — its placeholders are the attribute keys).
+See docs/HOW-TO.md §3c "Controller & route params".
+```
+
+Parameter opsional (ber-default) tetap sah — satu argumen memuaskannya.
+
+**Placeholder & tipe** (`{id:int}` — Route Stage-11, kata sengaja kecil):
+
+| Placeholder | Regex segmen | Nilai attribute | `GET /x/abc` |
+|---|---|---|---|
+| `{id}` / `{id:string}` | `[^/]+` (satu segmen, tanpa `/`) | string apa adanya | match |
+| `{id:int}` | `\d+` | **int** (cast oleh matching) | **404** — narrowing match, bukan validasi di controller |
+
+Tipe kaya (uuid, slug, tanggal) BUKAN miliki route table — itu validasi
+input (FormRequest/use case), bukan pattern URL.
+
+**`ip()` adalah METHOD; `$attributes` private.** Dua jebakan akses member
+yang kena Fase 7 ERP (satu `Warning: Undefined property` yang — bila
+`display_errors=On` — tercetak KE DALAM BODY sebelum JSON: response
+"200"-terlihat dengan body rusak; bukti eksekusi: warning PHP muncul di
+tengah output stream). r4.6 membekali dua sisi:
+
+1. `ip()` adalah method (`$request->ip()`), dan sengaja TIDAK proxy-aware —
+   `X-Forwarded-For` adalah header yang bisa dipalsukan klien; percaya itu
+   untuk kolom audit lebih buruk daripada `null`. `$request->ip` (property)
+   kini shim kompatibel yang mengembalikan persis `ip()` — bentuk kanonik
+   tetap method (tidak ada deprecation yang diterbitkan karena environment
+   kelas sandbox ini mencetak deprecation ke body juga).
+2. Properti LAIN yang tidak dikenal melempar `LogicException` yang menyebut
+   method sebenarnya — gagal-keras, di-render `ErrorHandler` sebagai 500,
+   tidak pernah 200 terkontaminasi: `$request->attributes` (private) →
+   pakai `attribute('key')` / `withAttributes()`; `$request->post` → pakai
+   `input('key')`.
+
+`display_errors=Off` tetap wajib di production (konfigurasi runtime/php.ini
+— framework tidak pernah menyentuhnya); dokumen ini menjelaskan apa yang
+terjadi bila nyala.
+
 ---
 
 ## 4. Yang terjadi saat error (desain error framework)

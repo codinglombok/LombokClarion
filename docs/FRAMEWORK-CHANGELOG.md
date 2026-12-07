@@ -22,6 +22,58 @@ closed on their side: `statement()` + CLI factories wired explicitly, 6 locking
 tests green; LK-D10 re-verified at 113 ids / 0 mismatch) and reported one new
 finding — LK-D13 (template grammar undocumented), addressed below as
 DOCS-ONLY (no framework code changed); suite stays 677 tests / 2129 assertions.
+**Round 8 (2026-12-07):** ERP Fase 7 Impor Excel & Cut-over adopted r4.5
+(LK-D13 closed on their side: §3b copied into their `docs/framework/`; LK-D10
+re-verified at 118 ids / 0 mismatch; `RateLimit::perHour(10)` proven in their
+import DoD flow) and reported one new finding — LK-D14 (controller invocation
+contract + Request member access undocumented), addressed below with two
+small code fixes plus docs; suite is now 684 tests / 2159 assertions.
+
+### Round-8 patch (2026-12-07, Fase 7 Impor Excel & Cut-over — LK-D14)
+
+- **`Kernel::dispatch` enforces the invocation contract with the fix spelled
+  out.** Controllers are always invoked with exactly one argument — the
+  Request; route placeholders arrive via `$request->attribute('<name>')`. A
+  controller written against other frameworks' convention
+  (`store(Request $request, string $template)`) used to die at HTTP as a raw
+  PHP `ArgumentCountError` ("Too few arguments … 1 passed … exactly 2
+  expected") naming neither the contract nor the remedy — and the ERP's unit
+  tests stayed green because they call the handler directly, so only
+  production-style HTTP surfaced it. `dispatch()` now reflects the controller
+  method once per dispatch (cheap; the failure path was a 500 anyway) and
+  throws `RuntimeException` naming the method, the required-beyond-Request
+  parameters, the exact per-param call (`$template →
+  $request->attribute('template')`), the matched route (`POST
+  /api/v1/imports/{template}` — placeholders ARE the attribute keys), and the
+  HOW-TO section. Variadic and defaulted parameters are satisfied by the
+  single-argument call and never flagged; a non-Request first parameter
+  (`store(string $template)`) is flagged too; a missing method keeps the
+  native "undefined method" Error verbatim. Locked by
+  `tests/LkFeedbackD14Test.php`.
+- **`Request::__get` disarms the property-access footgun in two parts.** The
+  Request API is methods (`header()`, `ip()`, `input()`, `attribute()`);
+  members are `readonly` (`$attributes` is private). ERP Fase 7 hit
+  `$request->ip` — a PHP "Undefined property" WARNING that, with
+  display_errors=On, prints INTO the response body before the JSON (verified
+  by execution: the warning text lands mid-stream, shipping a corrupt "200"
+  that fails visibly rather than loudly). Now: `ip` works as a compat shim
+  returning exactly what `ip()` returns (no deprecation is emitted because
+  this class of environment prints deprecations into the body too; the
+  canonical form stays the method), and any OTHER unknown property throws a
+  `LogicException` naming the real methods (`$attributes → attribute('key')`,
+  `$post → input('key')`) — rendered as a 500 by the ErrorHandler, never a
+  contaminated 200. Public readonly members stay directly accessible.
+- **`docs/HOW-TO.md` gains "§3c Controller & route params"** — the
+  `($request)`-only contract, `attribute()` as the way to read route params,
+  the placeholder table (`{id}`/`{id:string}` = one segment any string;
+  `{id:int}` = digits, narrows to 404 and CASTS to int; the vocabulary is
+  deliberately tiny — uuid/slug/dates are input validation, not URL
+  patterns), the verbatim guard message, the `ip()` method contract
+  (deliberately NOT proxy-aware — `X-Forwarded-For` is client-forged, worse
+  than null for audit columns), the shim/exception behavior, and the
+  display_errors note (production keeps it Off; the framework never touches
+  runtime ini).
+- Suite: 684 tests / 2159 assertions green (677+7 new, LkFeedbackD14Test).
 
 ### Round-7 patch (2026-12-07, Fase 6 Sekolah, Survey & BI — LK-D13, docs-only)
 
