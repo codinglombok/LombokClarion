@@ -17,6 +17,42 @@ LK-D11, implemented below; suite is now 671 tests / 2107 assertions.
 (LK-D11 closed on their side, 8 locking tests) and reported one new finding —
 LK-D12 (data migrations had no sanctioned path), implemented below; suite is
 now 677 tests / 2129 assertions.
+**Round 7 (2026-12-07):** ERP Fase 6 Sekolah, Survey & BI adopted r4.4 (LK-D12
+closed on their side: `statement()` + CLI factories wired explicitly, 6 locking
+tests green; LK-D10 re-verified at 113 ids / 0 mismatch) and reported one new
+finding — LK-D13 (template grammar undocumented), addressed below as
+DOCS-ONLY (no framework code changed); suite stays 677 tests / 2129 assertions.
+
+### Round-7 patch (2026-12-07, Fase 6 Sekolah, Survey & BI — LK-D13, docs-only)
+
+- **`docs/HOW-TO.md` gains "§3b Template syntax — grammar view"** — the first
+  real documentation of the template grammar, which until now lived only in
+  the `ViewCompiler` docblock. ERP Fase 6 hit exactly the two traps the
+  missing docs allowed: a `@php … @endphp` block written Blade-style (the
+  compiler has no `@php` — unknown `@` tokens pass through as LITERAL TEXT,
+  so the code never executed and appeared verbatim in the page), and a `~`
+  concat inside `{{ }}` (Blade habit; `~` is not a PHP operator here — hard
+  `ParseError`). The new section documents, every claim verified by
+  execution on this build: the two echo forms (`{{ }}` ALWAYS escapes with
+  `htmlspecialchars(..., ENT_QUOTES, 'UTF-8', null → ''; `{!! !!}` is raw and
+  flagged by `audit:sql` unless the expression contains `Safe::mark(` — scan
+  runs BY DEFAULT, the `--xss` flag is compatibility); the complete directive
+  list with the parenthesised-argument requirement and the exact
+  `ViewException: Unbalanced parentheses` failure; `.` as THE concat
+  operator; the no-`@php` rationale (any `@word` can be legitimate text —
+  email, CSS `@media` — so the compiler cannot guess; pass-through is the
+  loud failure mode); the "heavy data in controller, thin template" pattern
+  with the repo's own `resources/views/dashboard.lc.php` chart-JSON example;
+  and two raw-output rules that surprised even a careful app team — raw
+  echoes MUST use the fully-qualified `\LombokClarion\View\Safe::mark()`
+  (compiled views have no namespace; a bare `Safe::` fails with
+  `Error: Class "Safe" not found`), and `Safe::mark()` is a REVIEW MARKER,
+  not a filter (it sanitizes nothing — the marked value must already be safe).
+- **Deliberately NOT changed:** the compiler still does not error on unknown
+  `@` directives. LK-D13 is a docs finding; adding unknown-directive
+  detection would false-positive on legitimate `@word` text (email addresses,
+  CSS `@media` inside templates) and is a feature decision, not a doc fix.
+- No framework code changed; suite unchanged at 677 tests / 2129 assertions.
 
 ### Round-6 patch (2026-12-07, Fase 5 Keuangan & Periode — LK-D12)
 

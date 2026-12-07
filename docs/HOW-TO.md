@@ -212,6 +212,83 @@ new MigrateCommand($connections, require __DIR__ . '/migrations.php', factories:
 Manifest tetap daftar class-string berurutan biasa — tugasnya URUTAN, bukan
 wiring; factory di wiring (bootstrap), bukan di manifest.
 
+### 3b. Template syntax — grammar view (LK-D13)
+
+Grammar template terdokumentasi di sini (dulu hanya di docblock
+`packages/view/src/ViewCompiler.php`). Semua perilaku di bawah terverifikasi
+eksekusi (PHP 8.4, SQLite build).
+
+**Dua bentuk echo:**
+
+| Bentuk | Perilaku | Pemindaian audit |
+|---|---|---|
+| `{{ $expr }}` | **SELALU auto-escape** — `htmlspecialchars((string)($expr ?? ''), ENT_QUOTES, 'UTF-8')`: kutip tunggal/ganda ikut di-escape, `null` menjadi string kosong | tidak perlu |
+| `{!! $expr !!}` | **RAW** — tampil mentah apa adanya | `audit:sql` **selalu** menandai `{!! !!}` yang ekspresinya tidak memuat `Safe::mark(` (scan berjalan default; flag `--xss` kompatibilitas) |
+
+Contoh escape: `{{ "<script>alert('x')</script>" }}` →
+`&lt;script&gt;alert(&#039;x&#039;)&lt;/script&gt;`.
+
+**Daftar direktif resmi** (semua @-prefixed; direktif ber-argumen WAJIB kurung
+`(...)` berpasangan — kurung tak tertutup melempar
+`ViewException: Unbalanced parentheses for @… directive.` saat compile):
+
+| Direktif | Kompilasi menjadi |
+|---|---|
+| `@if (expr)` / `@elseif (expr)` / `@else` / `@endif` | `if` / `elseif` / `else` / `endif` PHP |
+| `@foreach (expr as $x)` / `@endforeach` | `foreach` PHP |
+| `@extends('layout')` | render layout setelah template selesai |
+| `@section('nama')` … `@endsection` | blok konten bernama |
+| `@yield('nama', 'default-opsional')` | tempat konten section ditampilkan di layout |
+| `@include('partial')` | render template lain, **mewarisi semua variabel scope saat ini** |
+
+Argumen direktif adalah ekspresi PHP biasa — string wajib berkutip
+(`@yield('judul')`, bukan `@yield(judul)` → konstanta tak dikenal).
+
+**Concat adalah `.` (operator PHP).** `~` kebiasaan Blade BUKAN operator di
+sini — `{{ 'a' ~ 'b' }}` gagal keras: `ParseError: syntax error, unexpected
+token "~"`. Template yang salah compile akan terlihat di halaman/log, dan
+karena cache view dibandingkan per `mtime`, memperbaiki template
+otomatis di-recompile (tanpa `optimize`).
+
+**Tidak ada `@php` — by design (explicit over magic).** Token `@` yang tidak
+dikenal compiler TIDAK dieksekusi dan TIDAK diabaikan diam-diam: ia lolos
+sebagai **teks literal** di output (`@php $x = 1; @endphp` tercetak apa
+adanya, variabel tidak pernah terdefinisi). Compiler tidak menebak
+"directive" karena `@` sah di teks biasa (email `nama@domain`, CSS `@media`)
+— mendeteksinya berarti false positive. Logika PHP milik controller.
+
+**Pola baku: data berat di controller, template tipis.** Contoh nyata di
+repo ini — dashboard LombokCharts
+(`resources/views/dashboard.lc.php:25`):
+
+```php
+// Controller: susun & encode data di sini (bisa diuji, bisa di-cache)
+$chartJson = json_encode(['labels' => $labels, 'values' => $values], JSON_THROW_ON_ERROR);
+```
+
+```html
+<!-- Template: satu-satunya raw output, sudah ditandai -->
+<script>
+  const data = {!! \LombokClarion\View\Safe::mark($chartJson) !!};
+</script>
+```
+
+Dua aturan raw-output yang sering terlewat:
+
+1. **FQCN wajib** — compiled view tidak punya namespace, `Safe::mark(…)`
+   tanpa awalan dicari di namespace global dan gagal
+   `Error: Class "Safe" not found`. Tulis
+   `\LombokClarion\View\Safe::mark(…)`.
+2. **`Safe::mark()` adalah penanda review, bukan penyaring** — ia tidak
+   menyamarkan apa pun. Nilai yang diberikan HARUS sudah aman untuk keluar
+   mentah (hasil `json_encode` dari data terkontrol, HTML dari renderer yang
+   meng-escape input user). Scanner `audit:sql` memperlakukan penanda ini
+   sebagai keputusan yang direview, bukan lubang diam-diam.
+
+Nama view: titik → direktori bersarang (`render('dash.bi.panel')` membaca
+`dash/bi/panel.lc.php` — suffix mengikuti parameter konstruktor
+`ViewEngine`, default `.lc.php`, app bisa `.view.php` — LK-D04).
+
 ---
 
 ## 4. Yang terjadi saat error (desain error framework)

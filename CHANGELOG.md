@@ -277,3 +277,26 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   **677 tests / 2129 assertions green**; doctor / `audit:sql` /
   `audit:security` (4 standing advisories, no issues) / container parity
   probe pass.
+
+- **LK-D13 (2026-12-07, ERP Fase 6 Sekolah, Survey & BI — docs-only)** — the
+  template grammar is now documented (§3b "Template syntax" in
+  `docs/HOW-TO.md`); until now it lived only in the `ViewCompiler` docblock,
+  and ERP Fase 6 hit exactly the two undocumented traps: `@php … @endphp`
+  does not exist (unknown `@` tokens pass through as literal text — the
+  block never executed and surfaced verbatim in the page), and `.` is the
+  concat operator (Blade's `~` is a hard `ParseError`). The section covers —
+  every claim verified by execution on this build — the two echo forms
+  (`{{ }}` always escapes `ENT_QUOTES`/UTF-8/null-safe; `{!! !!}` is raw and
+  flagged by the default-on `audit:sql` scan unless the expression contains
+  `Safe::mark(`), the full directive list with parenthesised arguments and
+  the exact `Unbalanced parentheses` ViewException, `@include` scope
+  inheritance, dot-to-directory view names and the LK-D04 template suffix,
+  the controller-builds-JSON/thin-template pattern mirroring
+  `resources/views/dashboard.lc.php`, and the two raw-output rules an app
+  team learned the hard way: raw echoes must use the FQCN
+  `\LombokClarion\View\Safe::mark()` (compiled views have no namespace —
+  bare `Safe::` is `Class "Safe" not found`), and `Safe::mark()` is a review
+  marker, not a filter. Unknown-directive detection was deliberately NOT
+  added: any `@word` can be legitimate template text (email, CSS `@media`),
+  so the pass-through failure mode stays and is now documented. No framework
+  code changed; suite unchanged at 677 tests / 2129 assertions.
