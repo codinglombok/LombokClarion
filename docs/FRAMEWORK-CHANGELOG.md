@@ -13,6 +13,51 @@ implemented below; suite is now 555 tests / 1794 assertions.
 **Round 5 (2026-12-07):** ERP Fase 3 Payroll adopted the r4.2 vendor sync
 (table-sheet PHP v1.0.2 drives the ledger export) and reported one new finding —
 LK-D11, implemented below; suite is now 671 tests / 2107 assertions.
+**Round 6 (2026-12-07):** ERP Fase 5 Keuangan & Periode adopted r4.3 drop-in
+(LK-D11 closed on their side, 8 locking tests) and reported one new finding —
+LK-D12 (data migrations had no sanctioned path), implemented below; suite is
+now 677 tests / 2129 assertions.
+
+### Round-6 patch (2026-12-07, Fase 5 Keuangan & Periode — LK-D12)
+
+- **`SchemaBuilder::statement(string $sql, array $bindings = []): int` — the
+  DML sibling of `execTrustedDdl()`.** ERP Fase 5's TD-27 need (re-add
+  `period_id NOT NULL + FK`) has no `ALTER COLUMN SET NOT NULL` on SQLite —
+  the idiomatic path is a table rebuild (`CREATE new` → backfill
+  `INSERT INTO new SELECT …` → `DROP old` → `RENAME`), and the backfill line
+  is exactly what `execTrustedDdl()` must reject (it carries values, so it
+  cannot pass a DDL-only hatch) while `SchemaBuilder` hid its PDO entirely.
+  The fix gives data migrations a sanctioned door with the same rules as the
+  DDL door: every dynamic value is a bound placeholder, nothing user-supplied
+  enters the statement, migration code is trusted — and because binding IS
+  the safe path, the call site passes `audit:sql` / NoRawSqlValuesRule without
+  any marker. Returns the affected row count so a backfill can assert its own
+  progress. Static literals in migration SQL (`WHERE direction = 'IN'`) stay
+  fine — reviewed code, not runtime data.
+- **`MigrateCommand` and `SeedCommand` carry the LK-B03 factories map.** The
+  runner-level `factories` parameter existed since round 2, but BOTH commands
+  hardwired `new $class()` — the feature was unreachable from the CLI, so a
+  migration with a constructor dependency (a PDO for a backfill, a hasher, a
+  clock) simply could not run outside tests. Both commands now take an
+  optional `factories` map (array-callable, wired in bootstrap/console.php
+  next to the manifest) and pass it through per connection; the manifest
+  itself stays a plain ordered class-string list (its job is ORDER, not
+  wiring — an assoc manifest shape would be implicit-convention territory).
+  Non-breaking: without factories, `new $class()` remains the default.
+- **`TrustedDdl::mark()` rejection message now points at the new door** —
+  "For a DATA migration from migration code (INSERT/UPDATE/DELETE backfill),
+  use SchemaBuilder::statement($sql, $bindings) — placeholders required, no
+  marker needed." ERP quoted the old message verbatim as the dead end that
+  started the finding; the message now ends the dead end.
+- **Locking tests (`tests/LkFeedbackD12Test.php`, 6 tests):** statement()
+  INSERT/UPDATE/DELETE with mixed-name bindings incl. quotes inside values;
+  execTrustedDdl() still rejects DML with the new pointer AND the row count
+  proves nothing was laundered through it; the full SQLite rebuild migration
+  (CREATE → backfill → DROP → RENAME, transactional, idempotent re-run,
+  post-rebuild NOT NULL enforced) runs through MigrationRunner; MigrateCommand
+  runs a PDO-dependent migration from the CLI via factories (effect verified
+  on the connection, second run reports "Nothing to migrate"); MigrateCommand
+  without factories still runs no-arg migrations; SeedCommand factories parity.
 
 ### Round-5 patch (2026-12-07, Fase 3 Payroll — LK-D11)
 

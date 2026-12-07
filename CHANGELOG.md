@@ -254,3 +254,26 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   builder. **671 tests / 2107 assertions green**; doctor / parity probe (32
   ids, 0 mismatches) / `audit:sql` / `audit:security` all pass on a fresh
   smoke copy.
+
+- **LK-D12 (2026-12-07, ERP Fase 5 Keuangan & Periode)** — data migrations
+  get a sanctioned path. `SchemaBuilder::statement(string $sql, array
+  $bindings = []): int`: trusted, placeholder-bound DML — the DML sibling of
+  `execTrustedDdl()` (which correctly rejected `INSERT INTO new SELECT …`
+  backfills, while the PDO itself stayed private). Rules mirror the DDL hatch:
+  every dynamic value is a bound parameter, nothing user-supplied, migration
+  code trusted; static literals in migration SQL stay fine. Because binding
+  IS the safe path, the call site passes `audit:sql` without a marker; the
+  return value (affected rows) lets a backfill assert its own progress.
+  `MigrateCommand` and `SeedCommand` now carry the round-2 (LK-B03)
+  `factories` map that the CLI previously dropped — a migration with a
+  constructor dependency (PDO for a backfill, hasher, clock) is runnable from
+  the CLI for the first time; manifests stay plain ordered class-string lists.
+  `TrustedDdl::mark()`'s rejection message now points at the new door. The
+  exact LK-D12 scenario is pinned by 6 tests (`tests/LkFeedbackD12Test.php`):
+  the SQLite table-rebuild migration (CREATE → backfill → DROP → RENAME,
+  transactional, idempotent, post-rebuild NOT NULL enforced), statement()
+  binding discipline incl. quotes inside values, the rejection-row-count
+  proof, and both commands' CLI factories paths plus non-breaking defaults.
+  **677 tests / 2129 assertions green**; doctor / `audit:sql` /
+  `audit:security` (4 standing advisories, no issues) / container parity
+  probe pass.

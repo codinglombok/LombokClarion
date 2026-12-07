@@ -148,12 +148,69 @@ semua entrypoint (server, console, test).
 | `php bin/lombokclarion seed` | isi data demo |
 | `php bin/lombokclarion work` | queue worker |
 | `php bin/lombokclarion key:generate` | rotasi APP_KEY (`--force` menimpa; token lama hangus) |
-| `php tests/run-all.php` | seluruh test suite (552 tests) |
+| `php tests/run-all.php` | seluruh test suite (677 tests) |
 | `php tests/run-all.php --filter=NamaFile` | satu file test saja |
 
 Perubahan view/template tidak perlu `optimize` — view dikompilasi on-demand.
 Perubahan `config/*.php`, `bootstrap/routes.php`, atau theme → wajib
 `optimize` ulang, kalau tidak Anda mengedit cache lama.
+
+### 3a. Data migration (DML) di dalam migration — `SchemaBuilder::statement()` (LK-D12)
+
+Migrasi bukan cuma DDL. Kebutuhan baku kelas enterprise — **backfill saat
+menambah constraint NOT NULL** (SQLite tidak punya `ALTER COLUMN SET NOT
+NULL`; jalurnya rebuild tabel: `CREATE new` → backfill → `DROP old` →
+`RENAME`), **normalisasi data lama**, **tabel enum → lookup** — kini punya
+pintu resmi berdampingan dengan `execTrustedDdl()`:
+
+```php
+public function up(SchemaBuilder $schema): void
+{
+    $schema->createTable('payments_new', [
+        'id' => $schema->types()->pk(),
+        'order_id' => 'INTEGER NOT NULL',   // constraint baru
+        'amount' => 'INTEGER NOT NULL',
+    ]);
+
+    // Backfill = DML. execTrustedDdl() MENOLAK baris ini (hatch DDL-only),
+    // statement() menerimanya — placeholder wajib untuk nilai dinamis:
+    $moved = $schema->statement(
+        'INSERT INTO payments_new (id, order_id, amount) SELECT id, order_id, amount FROM payments'
+    );
+    if ($moved !== 2) {
+        throw new RuntimeException("backfill expected 2 rows, moved $moved");
+    }
+
+    $schema->dropTable('payments');
+    $schema->execTrustedDdl('ALTER TABLE payments_new RENAME TO payments');
+}
+```
+
+Aturan pintu ini (satu tingkat dengan `execTrustedDdl`):
+
+1. **Setiap nilai dinamis wajib placeholder** (`?` atau `:name` + `$bindings`)
+   — nol interpolasi string. Karena binding MEMANG jalur amannya, pemanggilan
+   `statement()` lolos `audit:sql` tanpa marker apa pun.
+2. **Tidak ada nilai dari user** yang masuk ke SQL/bindings — migration code
+   trusted, sama seperti DDL migrasi.
+3. **Literal statis di SQL migrasi sah** (`WHERE direction = 'IN'`) — itu
+   bagian kode yang direview, bukan data runtime.
+4. `statement()` mengembalikan **affected rows** — backfill bisa menegakkan
+   ekspektasinya sendiri (`if ($n !== $expected) throw …`).
+
+Migrasi yang butuh dependensi (PDO, hasher, clock) menerima lewat **peta
+`factories`** (LK-B03) yang kini dibawa `MigrateCommand`/`SeedCommand` dari
+bootstrap — bukan lagi hanya dari test:
+
+```php
+// bootstrap/console.php
+new MigrateCommand($connections, require __DIR__ . '/migrations.php', factories: [
+    BackfillOrderTotals::class => fn () => new BackfillOrderTotals($connections->write()),
+]);
+```
+
+Manifest tetap daftar class-string berurutan biasa — tugasnya URUTAN, bukan
+wiring; factory di wiring (bootstrap), bukan di manifest.
 
 ---
 
