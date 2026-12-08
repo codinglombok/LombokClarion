@@ -100,7 +100,11 @@ $assertions = 0;
 $startedAt = microtime(true);
 
 foreach ($testFiles as $file) {
-    $relative = str_replace($root . DIRECTORY_SEPARATOR, '', $file);
+    // Normalise separators BEFORE stripping $root: on Windows the discovery
+    // dirs are built with "/" while the iterator hands back "\\"-separated
+    // paths, so the DIRECTORY_SEPARATOR-based strip missed and failure
+    // annotations carried the absolute runner path instead of the repo path.
+    $relative = str_replace(str_replace('\\', '/', $root) . '/', '', str_replace('\\', '/', $file));
     $before = [
         'classes' => get_declared_classes(),
     ];
