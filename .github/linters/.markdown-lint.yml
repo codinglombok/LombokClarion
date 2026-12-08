@@ -25,6 +25,7 @@ MD032: false   # Lists surrounded by blank lines
 MD033: false   # Inline HTML (README badges are intentional)
 MD034: false   # Bare URLs
 MD035: false   # Horizontal rule style
+MD036: false   # Emphasis as heading — GitHub's own issue templates use **bold** section labels
 MD040: false   # Fenced code block language
 MD041: false   # First line heading (issue/PR templates start with prose)
 MD043: false   # Required heading structure
