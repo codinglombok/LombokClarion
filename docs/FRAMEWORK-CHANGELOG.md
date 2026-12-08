@@ -20,6 +20,35 @@ sections when the release train v2.2.0 … v2.6.0 was cut (2026-12-08).
 -->
 
 
+## v2.6.1 — CI-gate compliance: dropTable through TrustedDdl::mark, windows doctor gets its .env (2026-12-08)
+
+Bugfix-only patch (no API change, no behavior change) that closes the two
+gaps the release-train CI verification surfaced when the train was finally
+run against a clean checkout:
+
+- **`SchemaBuilder::dropTable()` now assembles its statement through the
+  same two seams as `createTable()`/`addColumn()`** — identifier validated
+  (`Identifier::validate`), SQL built with `sprintf`, passed through
+  `TrustedDdl::mark()` (`DROP` is in the verb list, the SQL is handed back
+  unchanged). The previous bare-concatenation form was behavior-identical
+  and equally injection-safe, but it violated the file's own audit
+  convention — so the framework's own CI gate
+  (`audit:sql packages --explain --exclude=packages/persistence/src/QueryBuilder.php`)
+  reported `SchemaBuilder.php: "SQL query/prepare built via string
+  concatenation with variable"` and stayed red on every build since round 1
+  (verified across r4.1…r4.6 trees: the same 1 finding in all of them; the
+  offline verifications had run `audit:sql` on `app` only). Locked by the
+  gate itself plus the existing `dropTable` tests (SQL byte-identical).
+- **The windows CI job runs `key:generate` before the `doctor` smoke.** A
+  fresh checkout has NO `.env` — and `doctor` (correctly, per finding #44)
+  treats unset `APP_ENV` as production and fails on a missing/weak
+  `APP_KEY`. The step therefore could never pass on a bare runner; it now
+  mirrors the documented first-boot flow (README: `key:generate` REQUIRED
+  before serving) and `doctor`'s exit 0 regains its meaning — "a coherent
+  local environment", not "an environment that can never exist".
+- Suite: 684 tests / 2159 assertions, green (no test changes); both
+  `audit:sql` scopes now report no issues.
+
 ## v2.6.0 — Round 8: LK-D14 controller invocation contract + Request member access (2026-12-07)
 
 

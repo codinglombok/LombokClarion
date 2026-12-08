@@ -16,6 +16,19 @@ Work that predates the release train and has not yet been its own tag on the
 canonical repo: Laragon/Windows onboarding, case-collision guard, deep
 doctor checks. Detail: [docs/FRAMEWORK-CHANGELOG.md §"Unreleased on the canonical repo"](docs/FRAMEWORK-CHANGELOG.md).
 
+## [2.6.1] — CI-gate compliance (2026-12-08)
+
+### Fixed
+
+- `SchemaBuilder::dropTable()` passes through `TrustedDdl::mark()` (sprintf
+  + quoted identifier, behavior-identical) — the framework's own
+  `audit:sql packages` CI gate is green again (it flagged the bare
+  concatenation form on every build since round 1).
+- The windows CI job runs `key:generate` before the `doctor` smoke — a bare
+  checkout has no `.env`, and `doctor` (correctly) fails without one; the
+  step can now pass and regains its meaning as an environment smoke test.
+- Suite: 684 tests / 2159 assertions, no test changes.
+
 ## [2.6.0] — LK-D14 controller invocation contract + Request member access (2026-12-07)
 
 - `Kernel::dispatch` enforces the `($request)`-only invocation contract with

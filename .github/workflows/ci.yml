@@ -107,7 +107,14 @@ jobs:
         run: php tests/run-all.php
 
       # doctor doubles as an environment smoke test on a stock Windows runner:
-      # exit 0 here is what a fresh Laragon machine should reproduce.
+      # exit 0 here is what a coherent local env should reproduce. A fresh
+      # clone has NO .env — and doctor (correctly) fails without one, so the
+      # documented first-boot step runs first (README: key:generate REQUIRED
+      # before serving). v2.6.1: this step used to run doctor on a bare
+      # checkout, which can never pass.
+      - name: First-boot env (key:generate — creates .env, required before doctor)
+        run: php bin/lombokclarion key:generate
+
       - name: doctor smoke (must pass on a coherent local env)
         run: php bin/lombokclarion doctor
 
