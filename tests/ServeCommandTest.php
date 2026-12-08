@@ -77,7 +77,14 @@ test('D4: E2E — a live serve child answers real HTTP, dotfiles 404, statics pa
 
     // The suite runs under APP_ENV=testing; the child needs a local env that
     // passes the #44 guard. APP_KEY is a throwaway generated per run.
-    $childEnv = $_ENV + $_SERVER;
+    // Save the four overrides so finally{} can restore them: without that,
+    // APP_ENV=local leaked into every suite ordered after this file.
+    $savedEnv = [
+        'APP_ENV' => getenv('APP_ENV'),
+        'APP_KEY' => getenv('APP_KEY'),
+        'DB_DRIVER' => getenv('DB_DRIVER'),
+        'DB_PATH' => getenv('DB_PATH'),
+    ];
     putenv('APP_ENV=local');
     putenv('APP_KEY=' . bin2hex(random_bytes(32)));
     putenv('DB_DRIVER=sqlite');
@@ -93,11 +100,16 @@ test('D4: E2E — a live serve child answers real HTTP, dotfiles 404, statics pa
     assertTrue(is_resource($process), 'php -S child must start');
 
     try {
-        $context = stream_context_create(['http' => ['timeout' => 2, 'ignore_errors' => true]]);
+        $context = stream_context_create(['http' => ['timeout' => 3, 'ignore_errors' => true]]);
 
         // Poll until the child listens (first request can race the bind).
+        // 40 × 150ms = 6s budget: windows-latest spawns and warms up php -S
+        // several times slower than the ubuntu runners (process creation is
+        // costlier there and first-touch AV scanning reads every file the
+        // child opens). 3s was generous on Linux and too tight on Windows;
+        // Linux still breaks out of the loop on the first successful poll.
         $home = false;
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 40; $i++) {
             $home = @file_get_contents("http://127.0.0.1:$port/", false, $context);
             if ($home !== false) {
                 break;
@@ -119,5 +131,16 @@ test('D4: E2E — a live serve child answers real HTTP, dotfiles 404, statics pa
     } finally {
         proc_terminate($process);
         proc_close($process);
+
+        // Restore the suite-wide env exactly as the runner set it, so the
+        // production guards the remaining suites exercise see the same
+        // environment the runner booted with.
+        foreach ($savedEnv as $key => $value) {
+            if ($value === false) {
+                putenv($key);
+            } else {
+                putenv("{$key}={$value}");
+            }
+        }
     }
 });
