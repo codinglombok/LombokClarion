@@ -1,6 +1,86 @@
 # Changelog
 
-## 1.0.0
+> All notable changes to LombokClarion. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+> versioning: SemVer (lockstep across all `lombokclarion/*` packages — see
+> [docs/adr/0005-lockstep-semver-monorepo.md](docs/adr/0005-lockstep-semver-monorepo.md)).
+>
+> **Where the detail lives:** the itemized, per-finding framework log is
+> [`docs/FRAMEWORK-CHANGELOG.md`](docs/FRAMEWORK-CHANGELOG.md) (one section per
+> release, each carrying the LK-IDs it closes and the suite counts). This root
+> file is the index; feedback provenance is
+> [`docs/FEEDBACK-LOMBOKCLARION.md`](docs/FEEDBACK-LOMBOKCLARION.md).
+
+## [Unreleased] — onboarding & Windows hardening (on the canonical repo `main`, ≤ 2026-11-28)
+
+Work that predates the release train and has not yet been its own tag on the
+canonical repo: Laragon/Windows onboarding, case-collision guard, deep
+doctor checks. Detail: [docs/FRAMEWORK-CHANGELOG.md §"Unreleased on the canonical repo"](docs/FRAMEWORK-CHANGELOG.md).
+
+## [2.6.0] — LK-D14 controller invocation contract + Request member access (2026-12-07)
+
+- `Kernel::dispatch` enforces the `($request)`-only invocation contract with
+  a reflection guard naming the exact fix per parameter
+  (`$template → $request->attribute('template')`).
+- `Request::__get`: `ip` compat shim → `ip()`; any other unknown property
+  throws `LogicException` (a 500, never a contaminated 200).
+- `docs/HOW-TO.md` §3c "Controller & route params".
+- Suite: 684 tests / 2159 assertions. Tree = build `r4.6`.
+  Detail: [docs/FRAMEWORK-CHANGELOG.md §v2.6.0](docs/FRAMEWORK-CHANGELOG.md).
+
+## [2.5.1] — LK-D13 template grammar, docs-only (2026-12-07)
+
+- `docs/HOW-TO.md` §3b "Template syntax — grammar view": directives,
+  auto-escape/raw rules, concat `.`, no `@php` by design, the FQCN
+  raw-output rule. No framework code changed (suite stays 677 / 2129).
+  Tree = build `r4.5`.
+
+## [2.5.0] — LK-D12 sanctioned data migrations (2026-12-07)
+
+- `SchemaBuilder::statement($sql, $bindings)` — DML with mandatory
+  placeholders, the DML sibling of `execTrustedDdl()`.
+- `MigrateCommand`/`SeedCommand` accept the `factories` map.
+- Suite: 677 tests / 2129 assertions. Tree = build `r4.4`.
+
+## [2.4.0] — LK-D11 QueryBuilder alias FROM / selectAs / aliased joins (2026-12-07)
+
+- `new QueryBuilder($pdo, 't', alias: 'wa')`, `selectAs([...])`,
+  `join(..., alias:)` — projections expressible on the builder again.
+- Suite: 671 tests / 2107 assertions (+8 `LkFeedbackD11Test`).
+  Tree = build `r4.3`.
+
+## [2.3.0] — Vendor sync (2026-12-06)
+
+- LombokCSS v0.1.13 → v0.1.14; LombokCharts v0.1.0 → v0.1.10 (post-audit);
+  `packages/table-sheet` PHP port at TypeScript v1.0.2 parity (+14 tests).
+- Suite: 663 tests / 2076 assertions. Tree = build `r4.2-sync`.
+
+## [2.2.1] — Adoption verification: doctor mirrors the boot .env load (2026-12-06)
+
+- `DoctorCommand` loads `rootDir/.env` via `bootstrap/env.php` before
+  judging APP_ENV/APP_KEY/DB_*; optional `envLoader` override. Bugfix-only.
+- Suite: 649 tests / 2012 assertions. Tree = build `r4.1`.
+
+## [2.2.0] — Release train: DX audit D1–D18 + project ERP feedback rounds 1–4 (2026-12-04)
+
+- Rounds 1–4 merged: DX audit response (D1–D18), LK-B01…B05 (compiler,
+  rate limiting, runners, trusted DDL, doctor exactness), LK-D01…D10
+  (autoload.app.php, make:* modular, LazyMiddleware, templateSuffix,
+  insertOrIgnore/returning, Route::public/csrfExempt inline, SchemaTypes,
+  compiled-boot parity with the optimize probe).
+- Suite: 562 tests / 1824 assertions at the tag point.
+  Detail: [docs/FRAMEWORK-CHANGELOG.md §v2.2.0](docs/FRAMEWORK-CHANGELOG.md)
+  (rounds 1–4 with every LK-ID itemized).
+
+## [2.1.0] / [2.0.0] — historical line (canonical repo, ≤ 2026-11-28)
+
+`v2.1.0` shipped pointing at the same commit as `v2.0.0` — recorded as the
+precedent behind the "a tag is only ever cut on a NEW commit" rule
+([ADR-0005](docs/adr/0005-lockstep-semver-monorepo.md)). Contents: the
+monorepo/packaging era of the framework (see the release playbook and the
+audits under `docs/audits/`).
+
+## [1.0.0] — first complete framework (staged passes)
+
 Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
 
 - **Stage 1** — Core: Container (+AOT compiler → zero-reflection CompiledContainer),
@@ -73,7 +153,7 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   written rollback runbook, backup-before-migrate first). DEPLOYMENT.md gains the
   first-admin user:create step; .env.example documents LOMBOKCLARION_PASSWORD.
   262 tests.
-- **First consumer (SIGAP-MP Tahap 1)** — #46: whereNull()/whereNotNull() (IS NULL
+- **First consumer application (stage-1 port)** — #46: whereNull()/whereNotNull() (IS NULL
   inexpressible via bound params; dedicated methods, 'is' operator stays rejected).
   Open packaging gap: validation.* catalogs should ship with the package. 263 tests.
 - **Validation i18n packaging** — #47: validation.* catalogs (24 locales) now ship

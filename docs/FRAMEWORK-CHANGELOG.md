@@ -1,35 +1,27 @@
 # Changelog
 
-## Unreleased — project ERP feedback response (2026-12-02, round 2; round-3 addendum 2026-12-04)
+<!--
+Release-train map — the rename below is the tag-cut step of
+docs/RELEASE-PLAYBOOK.md: "Unreleased" sections became the shipped tag
+sections when the release train v2.2.0 … v2.6.0 was cut (2026-12-08).
 
-Implements the framework-side findings from the ERP project's second
-feedback round (`FEEDBACK-LOMBOKCLARION.md`: LK-B01…B05 bugs, LK-D01…D08
-design/DX). Triage: every GENERAL finding (applies to all consumers) is
-implemented here with locking tests (suite grew 515 → 550 tests, 1688 → 1779
-assertions, green); the app-specific findings and the E-idea list are the
-roadmap at the bottom. **Round 3 (2026-12-04):** project ERP adopted and verified
-round 2 in full (feedback §5) and reported one new minor finding — LK-D09,
-implemented below; suite is now 555 tests / 1794 assertions.
-**Round 5 (2026-12-07):** ERP Fase 3 Payroll adopted the r4.2 vendor sync
-(table-sheet PHP v1.0.2 drives the ledger export) and reported one new finding —
-LK-D11, implemented below; suite is now 671 tests / 2107 assertions.
-**Round 6 (2026-12-07):** ERP Fase 5 Keuangan & Periode adopted r4.3 drop-in
-(LK-D11 closed on their side, 8 locking tests) and reported one new finding —
-LK-D12 (data migrations had no sanctioned path), implemented below; suite is
-now 677 tests / 2129 assertions.
-**Round 7 (2026-12-07):** ERP Fase 6 Sekolah, Survey & BI adopted r4.4 (LK-D12
-closed on their side: `statement()` + CLI factories wired explicitly, 6 locking
-tests green; LK-D10 re-verified at 113 ids / 0 mismatch) and reported one new
-finding — LK-D13 (template grammar undocumented), addressed below as
-DOCS-ONLY (no framework code changed); suite stays 677 tests / 2129 assertions.
-**Round 8 (2026-12-07):** ERP Fase 7 Impor Excel & Cut-over adopted r4.5
-(LK-D13 closed on their side: §3b copied into their `docs/framework/`; LK-D10
-re-verified at 118 ids / 0 mismatch; `RateLimit::perHour(10)` proven in their
-import DoD flow) and reported one new finding — LK-D14 (controller invocation
-contract + Request member access undocumented), addressed below with two
-small code fixes plus docs; suite is now 684 tests / 2159 assertions.
+| Tag | Local build | Date | Suite (tests/assertions) | Contents |
+|---|---|---|---|---|
+| v2.6.1 | — | 2026-12-08 | 684 / 2159 | CI-gate compliance: dropTable → TrustedDdl::mark, windows job key:generate |
+| v2.6.0 | LombokClarion-fixed-r4.6-2026-12-07 | 2026-12-07 | 684 / 2159 | Round 8 — LK-D14 |
+| v2.5.1 | LombokClarion-fixed-r4.5-2026-12-07 | 2026-12-07 | 677 / 2129 | Round 7 — LK-D13 (docs-only) |
+| v2.5.0 | LombokClarion-fixed-r4.4-2026-12-07 | 2026-12-07 | 677 / 2129 | Round 6 — LK-D12 |
+| v2.4.0 | LombokClarion-fixed-r4.3-2026-12-07 | 2026-12-07 | 671 / 2107 | Round 5 — LK-D11 |
+| v2.3.0 | LombokClarion-fixed-r4.2-sync-2026-12-06 | 2026-12-06 | 663 / 2076 | vendor sync (LombokCSS 0.1.14, LombokCharts 0.1.10, TableSheet PHP 1.0.2) |
+| v2.2.1 | LombokClarion-fixed-r4.1-2026-12-06 | 2026-12-06 | 649 / 2012 | adoption verification — doctor mirrors boot .env load |
+| v2.2.0 | lkfixes-r4 (2026-12-04) | 2026-12-04 | 562 / 1824 | rounds 1–4: DX audit D1–D18 + LK-B01…B05 + LK-D01…D10 |
+| (pre-train) | dxfixes / lkfixes / lkfixes-r3 | 2026-12-02 → 04 | 515 / 550 / 555 | absorbed into v2.2.0 |
+| v1.0.0 · v2.0.0 · v2.1.0 | canonical repo main @ 3aa9405 | ≤ 2026-11-28 | see sections below | historical line |
+-->
 
-### Round-8 patch (2026-12-07, Fase 7 Impor Excel & Cut-over — LK-D14)
+
+## v2.6.0 — Round 8: LK-D14 controller invocation contract + Request member access (2026-12-07)
+
 
 - **`Kernel::dispatch` enforces the invocation contract with the fix spelled
   out.** Controllers are always invoked with exactly one argument — the
@@ -75,7 +67,8 @@ small code fixes plus docs; suite is now 684 tests / 2159 assertions.
   runtime ini).
 - Suite: 684 tests / 2159 assertions green (677+7 new, LkFeedbackD14Test).
 
-### Round-7 patch (2026-12-07, Fase 6 Sekolah, Survey & BI — LK-D13, docs-only)
+## v2.5.1 — Round 7: LK-D13 template grammar, docs-only (2026-12-07)
+
 
 - **`docs/HOW-TO.md` gains "§3b Template syntax — grammar view"** — the first
   real documentation of the template grammar, which until now lived only in
@@ -106,7 +99,8 @@ small code fixes plus docs; suite is now 684 tests / 2159 assertions.
   CSS `@media` inside templates) and is a feature decision, not a doc fix.
 - No framework code changed; suite unchanged at 677 tests / 2129 assertions.
 
-### Round-6 patch (2026-12-07, Fase 5 Keuangan & Periode — LK-D12)
+## v2.5.0 — Round 6: LK-D12 sanctioned data migrations (2026-12-07)
+
 
 - **`SchemaBuilder::statement(string $sql, array $bindings = []): int` — the
   DML sibling of `execTrustedDdl()`.** ERP Fase 5's TD-27 need (re-add
@@ -147,7 +141,8 @@ small code fixes plus docs; suite is now 684 tests / 2159 assertions.
   on the connection, second run reports "Nothing to migrate"); MigrateCommand
   without factories still runs no-arg migrations; SeedCommand factories parity.
 
-### Round-5 patch (2026-12-07, Fase 3 Payroll — LK-D11)
+## v2.4.0 — Round 5: LK-D11 QueryBuilder alias FROM / selectAs / aliased joins (2026-12-07)
+
 
 - **`QueryBuilder` gains join-projection aliases: `FROM … AS` and `col AS result`.**
   ERP's Fase 3 read projections (`worker_attendance wa JOIN workers w …` with
@@ -176,7 +171,8 @@ small code fixes plus docs; suite is now 684 tests / 2159 assertions.
   failures; gates on a fresh smoke copy: `doctor` all checks passed, parity
   probe 32 ids / 0 mismatches, `audit:sql` and `audit:security` no issues.
 
-### Round-4 patch (2026-12-06, adoption verification)
+## v2.2.1 — Adoption verification: doctor mirrors the boot .env load (2026-12-06)
+
 
 - **`doctor` now mirrors the boot's `.env` load for the root it diagnoses.**
   `DoctorCommand` judged APP_ENV / APP_KEY / DB_* from the PROCESS environment
@@ -201,6 +197,36 @@ small code fixes plus docs; suite is now 684 tests / 2159 assertions.
   assertions, 0 failures (616 / 1950 excluding the vendored LombokTableSheet
   tests); `doctor`, `optimize` (parity probe: 32 ids checked, 0 mismatches),
   `audit:sql` and `audit:security` all pass on a fresh smoke copy.
+
+## v2.2.0 — Release train: DX audit D1–D18 + project ERP feedback LK-B01…B05, LK-D01…D10 (2026-12-02 → 2026-12-04)
+
+
+Implements the framework-side findings from the ERP project's second
+feedback round (`FEEDBACK-LOMBOKCLARION.md`: LK-B01…B05 bugs, LK-D01…D08
+design/DX). Triage: every GENERAL finding (applies to all consumers) is
+implemented here with locking tests (suite grew 515 → 550 tests, 1688 → 1779
+assertions, green); the app-specific findings and the E-idea list are the
+roadmap at the bottom. **Round 3 (2026-12-04):** project ERP adopted and verified
+round 2 in full (feedback §5) and reported one new minor finding — LK-D09,
+implemented below; suite is now 555 tests / 1794 assertions.
+**Round 5 (2026-12-07):** ERP Fase 3 Payroll adopted the r4.2 vendor sync
+(table-sheet PHP v1.0.2 drives the ledger export) and reported one new finding —
+LK-D11, implemented below; suite is now 671 tests / 2107 assertions.
+**Round 6 (2026-12-07):** ERP Fase 5 Keuangan & Periode adopted r4.3 drop-in
+(LK-D11 closed on their side, 8 locking tests) and reported one new finding —
+LK-D12 (data migrations had no sanctioned path), implemented below; suite is
+now 677 tests / 2129 assertions.
+**Round 7 (2026-12-07):** ERP Fase 6 Sekolah, Survey & BI adopted r4.4 (LK-D12
+closed on their side: `statement()` + CLI factories wired explicitly, 6 locking
+tests green; LK-D10 re-verified at 113 ids / 0 mismatch) and reported one new
+finding — LK-D13 (template grammar undocumented), addressed below as
+DOCS-ONLY (no framework code changed); suite stays 677 tests / 2129 assertions.
+**Round 8 (2026-12-07):** ERP Fase 7 Impor Excel & Cut-over adopted r4.5
+(LK-D13 closed on their side: §3b copied into their `docs/framework/`; LK-D10
+re-verified at 118 ids / 0 mismatch; `RateLimit::perHour(10)` proven in their
+import DoD flow) and reported one new finding — LK-D14 (controller invocation
+contract + Request member access undocumented), addressed below with two
+small code fixes plus docs; suite is now 684 tests / 2159 assertions.
 
 ### Round-4 addendum (2026-12-04, Fase 2 Master Data)
 
@@ -241,7 +267,8 @@ small code fixes plus docs; suite is now 684 tests / 2159 assertions.
 
 Docs translations note (i18n policy): the Indonesian `docs/i18n/id/README.md` and `DEPLOYMENT.md` predate this round; their tracked-version banners are updated in the same change that refreshes them (follow-up, not blocking).
 
-## Unreleased — DX feedback response (2026-12-02)
+## v2.2.0 (round 1) — DX feedback response (2026-12-02)
+
 
 Implements the 2026-11-30 DX audit (18 findings, D1–D18: fresh-clone failures
 on Laragon/Apache/Windows + the ERP-program gizi porting lessons) on the framework
@@ -339,7 +366,8 @@ side. Every fix ships with locking tests (suite grew 465 → 515 tests,
   read like a bug). Locking test: the container boots against a dead server
   and only the resolve surfaces the formatted failure.
 
-## Unreleased — Onboarding & Windows hardening (2026-11-28)
+## Unreleased on the canonical repo (≤ 2026-11-28) — Onboarding & Windows hardening
+
 
 Filed after a real fresh-clone failure report (Laragon / Windows / PHP 8.3.30:
 `GET /` → 500, Avast quarantining `tests/run-all.php`, 1 test failure, teardown
@@ -471,7 +499,7 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   written rollback runbook, backup-before-migrate first). DEPLOYMENT.md gains the
   first-admin user:create step; .env.example documents LOMBOKCLARION_PASSWORD.
   262 tests.
-- **First consumer (SIGAP-MP Tahap 1)** — #46: whereNull()/whereNotNull() (IS NULL
+- **First consumer application (stage-1 port)** — #46: whereNull()/whereNotNull() (IS NULL
   inexpressible via bound params; dedicated methods, 'is' operator stays rejected).
   Open packaging gap: validation.* catalogs should ship with the package. 263 tests.
 - **Validation i18n packaging** — #47: validation.* catalogs (24 locales) now ship
