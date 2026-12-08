@@ -18,8 +18,8 @@
 [![Stability](https://img.shields.io/packagist/v/lombokclarion/framework?include_prereleases&style=flat-square&logo=packagist&logoColor=white&labelColor=F28D1A&color=blue&label=stability)](https://packagist.org/packages/lombokclarion/framework)
 
 ### Quality
-[![CI Tests](https://img.shields.io/github/actions/workflow/status/codinglombok/LombokClarion/tests.yml?style=flat-square&logo=github-actions&logoColor=white&labelColor=2088FF&color=brightgreen&label=CI+Tests&branch=main)](https://github.com/codinglombok/LombokClarion/actions)
-[![Tests](https://img.shields.io/badge/Tests-156%20passing-brightgreen?style=flat-square&logo=checkmarx&logoColor=white&labelColor=21B352)](https://github.com/codinglombok/LombokClarion/tree/main/tests)
+[![CI Tests](https://img.shields.io/github/actions/workflow/status/codinglombok/LombokClarion/ci.yml?style=flat-square&logo=github-actions&logoColor=white&labelColor=2088FF&color=brightgreen&label=CI+Tests&branch=main)](https://github.com/codinglombok/LombokClarion/actions)
+[![Tests](https://img.shields.io/badge/Tests-684%20passing-brightgreen?style=flat-square&logo=checkmarx&logoColor=white&labelColor=21B352)](https://github.com/codinglombok/LombokClarion/tree/main/tests)
 [![PHPStan](https://img.shields.io/badge/PHPStan-level%209-blue?style=flat-square&logo=php&logoColor=white&labelColor=777BB4)](https://github.com/codinglombok/LombokClarion/blob/main/phpstan.neon)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-blueviolet?style=flat-square&logo=php&logoColor=white&labelColor=777BB4)](https://www.php.net/releases/8.3/)
 [![strict_types](https://img.shields.io/badge/strict__types-everywhere-FF6B35?style=flat-square&logo=php&logoColor=white&labelColor=333)](https://www.php.net/manual/en/declare.strict-types.php)
@@ -62,11 +62,34 @@ gate blocks them from `app/Domain/**`. There is no auto-discovery anywhere:
 every binding, route, command, and migration is registered in an explicit
 manifest file.
 
-This repo contains **working, tested code** (156 tests, 337 assertions, 0 failures) plus a
+This repo contains **working, tested code** (684 tests, 2159 assertions, 0 failures) plus a
 small end-to-end example app (a Widget CRUD feature) wiring all packages
 together. It is not a drop-in `composer create-project` package yet,
 every piece that exists actually runs, and is covered by tests that
-actually run (156 tests, 337 assertions, 0 failures, see "Running the tests").
+actually run (684 tests, 2159 assertions, 0 failures, see "Running the tests").
+
+## Release line (SemVer, lockstep across all packages)
+
+The release train **v2.2.0 → v2.6.0** (December 2026) shipped the DX-audit
+response and the entire project-ERP feedback backlog with locking tests per
+finding (LK-IDs):
+
+| Tag | Date | Contents | Suite |
+|---|---|---|---|
+| v2.6.0 | 2026-12-07 | LK-D14 controller invocation contract + Request member access + HOW-TO §3c | 684 / 2159 |
+| v2.5.1 | 2026-12-07 | LK-D13 template grammar documented (docs-only, HOW-TO §3b) | 677 / 2129 |
+| v2.5.0 | 2026-12-07 | LK-D12 sanctioned data migrations (`statement()` + CLI factories) | 677 / 2129 |
+| v2.4.0 | 2026-12-07 | LK-D11 QueryBuilder alias FROM / selectAs / aliased joins | 671 / 2107 |
+| v2.3.0 | 2026-12-06 | Vendor sync: LombokCSS 0.1.14, LombokCharts 0.1.10, TableSheet PHP 1.0.2 | 663 / 2076 |
+| v2.2.1 | 2026-12-06 | doctor mirrors the boot `.env` load (adoption-verification patch) | 649 / 2012 |
+| v2.2.0 | 2026-12-04 | Release train: DX audit D1–D18 + LK-B01…B05 + LK-D01…D10 | 562 / 1824 |
+
+Every entry is itemized per finding in
+[`docs/FRAMEWORK-CHANGELOG.md`](docs/FRAMEWORK-CHANGELOG.md); the
+consumer-verified provenance is
+[`docs/FEEDBACK-LOMBOKCLARION.md`](docs/FEEDBACK-LOMBOKCLARION.md); what
+comes next is [`docs/roadmap.md`](docs/roadmap.md); what is deliberately not
+done is [`docs/tech-debt.md`](docs/tech-debt.md).
 
 ## Installing / consuming the packages
 
@@ -141,6 +164,11 @@ troubleshooting table: [`docs/HOW-TO.md`](docs/HOW-TO.md).
 | Deploy (nginx/Docker/serverless, MySQL) | `docs/DEPLOYMENT.md` |
 | Consume packages via Composer/Packagist | "Installing / consuming the packages" below + `docs/PUBLISHING.md` |
 | Release process (maintainers) | `docs/RELEASE-PLAYBOOK.md` |
+| Release-by-release history (LK-IDs) | `docs/FRAMEWORK-CHANGELOG.md` · index: root `CHANGELOG.md` |
+| What comes next (E-01…E-08, R-items) | `docs/roadmap.md` |
+| What is deliberately NOT done (honest ledger) | `docs/tech-debt.md` |
+| Why an architectural decision was made | `docs/adr/` (ADR-0001…0008) |
+| The consumer feedback record (LK-B/D/E IDs) | `docs/FEEDBACK-LOMBOKCLARION.md` |
 | Read this repo in your language | `docs/i18n/` (Indonesian first: `docs/i18n/id/`) |
 
 ## Layout
@@ -195,7 +223,7 @@ bin/lombokclarion.bat       CMD/PowerShell shim for the CLI (D8)
 bin/serve-router.php        dev-server router for `lombokclarion serve` (D4)
 bin/check-domain-boundary.php  Deptrac-equivalent CI check (see below)
 bin/check-case-collisions.php  case-only path collision guard (D2.1)
-tests/                      156 tests across 19 files (14 monorepo suites + 5 vendored table-sheet), custom zero-dependency harness
+tests/                      684 tests / 2159 assertions across 64 files (58 monorepo suites + 6 vendored table-sheet), zero-dependency runner
 ```
 
 ## Why a custom autoloader instead of Composer?

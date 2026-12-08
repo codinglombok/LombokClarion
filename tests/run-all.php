@@ -100,7 +100,11 @@ $assertions = 0;
 $startedAt = microtime(true);
 
 foreach ($testFiles as $file) {
-    $relative = str_replace($root . DIRECTORY_SEPARATOR, '', $file);
+    // Normalise separators BEFORE stripping $root: on Windows the discovery
+    // dirs are built with "/" while the iterator hands back "\\"-separated
+    // paths, so the DIRECTORY_SEPARATOR-based strip missed and failure
+    // annotations carried the absolute runner path instead of the repo path.
+    $relative = str_replace(str_replace('\\', '/', $root) . '/', '', str_replace('\\', '/', $file));
     $before = [
         'classes' => get_declared_classes(),
     ];
@@ -240,5 +244,33 @@ $renderGroup = static function (string $title, array $items): void {
 
 $renderGroup('FAILURES', $failures);
 $renderGroup('ERRORS', $errors);
+
+// GitHub Actions: re-emit failures as ::error:: workflow commands. The runner
+// attaches them to the job's check run as annotations, which the REST API
+// exposes WITHOUT authentication — a red job then NAMES its failing tests
+// instead of dying as an opaque "Process completed with exit code 1" (the
+// job log itself is sign-in-gated). Outside Actions these lines are inert
+// text. Cap at 10: GitHub keeps at most 10 error annotations per step.
+if (getenv('GITHUB_ACTIONS') === 'true' && ($failures !== [] || $errors !== [])) {
+    $escape = static function (string $s): string {
+        // workflow-command escaping: % → %25, CR/LF folded to spaces
+        return str_replace(["\r", "\n", '%'], [' ', ' ', '%25'], $s);
+    };
+    $emit = static function (string $kind, string $id, Throwable $e) use ($escape): void {
+        printf(
+            "::error title=%s::%s%s",
+            substr($escape($kind . ': ' . $id), 0, 100),
+            substr($escape($e->getMessage()), 0, 350),
+            PHP_EOL
+        );
+    };
+    $errorSlice = array_slice($errors, 0, 10);
+    foreach ($errorSlice as [$id, $e]) {
+        $emit('ERROR', (string) $id, $e);
+    }
+    foreach (array_slice($failures, 0, max(0, 10 - count($errorSlice))) as [$id, $e]) {
+        $emit('FAIL', (string) $id, $e);
+    }
+}
 
 exit(($failures === [] && $errors === []) ? 0 : 1);

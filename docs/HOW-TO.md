@@ -148,12 +148,218 @@ semua entrypoint (server, console, test).
 | `php bin/lombokclarion seed` | isi data demo |
 | `php bin/lombokclarion work` | queue worker |
 | `php bin/lombokclarion key:generate` | rotasi APP_KEY (`--force` menimpa; token lama hangus) |
-| `php tests/run-all.php` | seluruh test suite (552 tests) |
+| `php tests/run-all.php` | seluruh test suite (677 tests) |
 | `php tests/run-all.php --filter=NamaFile` | satu file test saja |
 
 Perubahan view/template tidak perlu `optimize` — view dikompilasi on-demand.
 Perubahan `config/*.php`, `bootstrap/routes.php`, atau theme → wajib
 `optimize` ulang, kalau tidak Anda mengedit cache lama.
+
+### 3a. Data migration (DML) di dalam migration — `SchemaBuilder::statement()` (LK-D12)
+
+Migrasi bukan cuma DDL. Kebutuhan baku kelas enterprise — **backfill saat
+menambah constraint NOT NULL** (SQLite tidak punya `ALTER COLUMN SET NOT
+NULL`; jalurnya rebuild tabel: `CREATE new` → backfill → `DROP old` →
+`RENAME`), **normalisasi data lama**, **tabel enum → lookup** — kini punya
+pintu resmi berdampingan dengan `execTrustedDdl()`:
+
+```php
+public function up(SchemaBuilder $schema): void
+{
+    $schema->createTable('payments_new', [
+        'id' => $schema->types()->pk(),
+        'order_id' => 'INTEGER NOT NULL',   // constraint baru
+        'amount' => 'INTEGER NOT NULL',
+    ]);
+
+    // Backfill = DML. execTrustedDdl() MENOLAK baris ini (hatch DDL-only),
+    // statement() menerimanya — placeholder wajib untuk nilai dinamis:
+    $moved = $schema->statement(
+        'INSERT INTO payments_new (id, order_id, amount) SELECT id, order_id, amount FROM payments'
+    );
+    if ($moved !== 2) {
+        throw new RuntimeException("backfill expected 2 rows, moved $moved");
+    }
+
+    $schema->dropTable('payments');
+    $schema->execTrustedDdl('ALTER TABLE payments_new RENAME TO payments');
+}
+```
+
+Aturan pintu ini (satu tingkat dengan `execTrustedDdl`):
+
+1. **Setiap nilai dinamis wajib placeholder** (`?` atau `:name` + `$bindings`)
+   — nol interpolasi string. Karena binding MEMANG jalur amannya, pemanggilan
+   `statement()` lolos `audit:sql` tanpa marker apa pun.
+2. **Tidak ada nilai dari user** yang masuk ke SQL/bindings — migration code
+   trusted, sama seperti DDL migrasi.
+3. **Literal statis di SQL migrasi sah** (`WHERE direction = 'IN'`) — itu
+   bagian kode yang direview, bukan data runtime.
+4. `statement()` mengembalikan **affected rows** — backfill bisa menegakkan
+   ekspektasinya sendiri (`if ($n !== $expected) throw …`).
+
+Migrasi yang butuh dependensi (PDO, hasher, clock) menerima lewat **peta
+`factories`** (LK-B03) yang kini dibawa `MigrateCommand`/`SeedCommand` dari
+bootstrap — bukan lagi hanya dari test:
+
+```php
+// bootstrap/console.php
+new MigrateCommand($connections, require __DIR__ . '/migrations.php', factories: [
+    BackfillOrderTotals::class => fn () => new BackfillOrderTotals($connections->write()),
+]);
+```
+
+Manifest tetap daftar class-string berurutan biasa — tugasnya URUTAN, bukan
+wiring; factory di wiring (bootstrap), bukan di manifest.
+
+### 3b. Template syntax — grammar view (LK-D13)
+
+Grammar template terdokumentasi di sini (dulu hanya di docblock
+`packages/view/src/ViewCompiler.php`). Semua perilaku di bawah terverifikasi
+eksekusi (PHP 8.4, SQLite build).
+
+**Dua bentuk echo:**
+
+| Bentuk | Perilaku | Pemindaian audit |
+|---|---|---|
+| `{{ $expr }}` | **SELALU auto-escape** — `htmlspecialchars((string)($expr ?? ''), ENT_QUOTES, 'UTF-8')`: kutip tunggal/ganda ikut di-escape, `null` menjadi string kosong | tidak perlu |
+| `{!! $expr !!}` | **RAW** — tampil mentah apa adanya | `audit:sql` **selalu** menandai `{!! !!}` yang ekspresinya tidak memuat `Safe::mark(` (scan berjalan default; flag `--xss` kompatibilitas) |
+
+Contoh escape: `{{ "<script>alert('x')</script>" }}` →
+`&lt;script&gt;alert(&#039;x&#039;)&lt;/script&gt;`.
+
+**Daftar direktif resmi** (semua @-prefixed; direktif ber-argumen WAJIB kurung
+`(...)` berpasangan — kurung tak tertutup melempar
+`ViewException: Unbalanced parentheses for @… directive.` saat compile):
+
+| Direktif | Kompilasi menjadi |
+|---|---|
+| `@if (expr)` / `@elseif (expr)` / `@else` / `@endif` | `if` / `elseif` / `else` / `endif` PHP |
+| `@foreach (expr as $x)` / `@endforeach` | `foreach` PHP |
+| `@extends('layout')` | render layout setelah template selesai |
+| `@section('nama')` … `@endsection` | blok konten bernama |
+| `@yield('nama', 'default-opsional')` | tempat konten section ditampilkan di layout |
+| `@include('partial')` | render template lain, **mewarisi semua variabel scope saat ini** |
+
+Argumen direktif adalah ekspresi PHP biasa — string wajib berkutip
+(`@yield('judul')`, bukan `@yield(judul)` → konstanta tak dikenal).
+
+**Concat adalah `.` (operator PHP).** `~` kebiasaan Blade BUKAN operator di
+sini — `{{ 'a' ~ 'b' }}` gagal keras: `ParseError: syntax error, unexpected
+token "~"`. Template yang salah compile akan terlihat di halaman/log, dan
+karena cache view dibandingkan per `mtime`, memperbaiki template
+otomatis di-recompile (tanpa `optimize`).
+
+**Tidak ada `@php` — by design (explicit over magic).** Token `@` yang tidak
+dikenal compiler TIDAK dieksekusi dan TIDAK diabaikan diam-diam: ia lolos
+sebagai **teks literal** di output (`@php $x = 1; @endphp` tercetak apa
+adanya, variabel tidak pernah terdefinisi). Compiler tidak menebak
+"directive" karena `@` sah di teks biasa (email `nama@domain`, CSS `@media`)
+— mendeteksinya berarti false positive. Logika PHP milik controller.
+
+**Pola baku: data berat di controller, template tipis.** Contoh nyata di
+repo ini — dashboard LombokCharts
+(`resources/views/dashboard.lc.php:25`):
+
+```php
+// Controller: susun & encode data di sini (bisa diuji, bisa di-cache)
+$chartJson = json_encode(['labels' => $labels, 'values' => $values], JSON_THROW_ON_ERROR);
+```
+
+```html
+<!-- Template: satu-satunya raw output, sudah ditandai -->
+<script>
+  const data = {!! \LombokClarion\View\Safe::mark($chartJson) !!};
+</script>
+```
+
+Dua aturan raw-output yang sering terlewat:
+
+1. **FQCN wajib** — compiled view tidak punya namespace, `Safe::mark(…)`
+   tanpa awalan dicari di namespace global dan gagal
+   `Error: Class "Safe" not found`. Tulis
+   `\LombokClarion\View\Safe::mark(…)`.
+2. **`Safe::mark()` adalah penanda review, bukan penyaring** — ia tidak
+   menyamarkan apa pun. Nilai yang diberikan HARUS sudah aman untuk keluar
+   mentah (hasil `json_encode` dari data terkontrol, HTML dari renderer yang
+   meng-escape input user). Scanner `audit:sql` memperlakukan penanda ini
+   sebagai keputusan yang direview, bukan lubang diam-diam.
+
+Nama view: titik → direktori bersarang (`render('dash.bi.panel')` membaca
+`dash/bi/panel.lc.php` — suffix mengikuti parameter konstruktor
+`ViewEngine`, default `.lc.php`, app bisa `.view.php` — LK-D04).
+
+### 3c. Controller & route params (LK-D14)
+
+**Kontrak invokasi: controller SELALU dipanggil dengan `($request)` SAJA.**
+Tidak ada injeksi param ke signature — konvensi framework lain
+(`public function store(Request $request, string $template)`) tidak akan
+pernah menerima argumen keduanya. Param route dibaca dari request:
+
+```php
+// routes.php
+$router->post('/api/v1/imports/{template}', [ImportController::class, 'store']);
+$router->get('/imports/{id:int}/rows', [ImportController::class, 'rows']);
+```
+
+```php
+// Controller — satu-satunya parameter adalah Request
+public function store(Request $request): Response
+{
+    $template = $request->attribute('template');   // {template} → attribute('template')
+    $id = $request->attribute('id');               // {id:int} → attribute('id') — SUDAH int
+}
+```
+
+**Signature yang salah gagal dengan arah perbaikan, bukan fatal mentah.**
+Sebelum r4.6, `store(Request $request, string $template)` menghasilkan
+`ArgumentCountError` PHP mentah ("Too few arguments … 1 passed … exactly 2
+expected") — dan unit test tetap hijau karena test memanggil handler
+langsung; kontrak ini ditegakkan di `Kernel::dispatch`. Sekarang guard
+refleksi menolak dispatch dengan pesan yang menyebut param, mekanisme, dan
+route-nya:
+
+```
+App\Import\Infrastructure\Http\ImportController::store() declares required argument(s)
+beyond the Request ($template), but controllers are invoked with $request ONLY.
+Route parameters are read from the request: $template → $request->attribute('template')
+(route POST /api/v1/imports/{template} — its placeholders are the attribute keys).
+See docs/HOW-TO.md §3c "Controller & route params".
+```
+
+Parameter opsional (ber-default) tetap sah — satu argumen memuaskannya.
+
+**Placeholder & tipe** (`{id:int}` — Route Stage-11, kata sengaja kecil):
+
+| Placeholder | Regex segmen | Nilai attribute | `GET /x/abc` |
+|---|---|---|---|
+| `{id}` / `{id:string}` | `[^/]+` (satu segmen, tanpa `/`) | string apa adanya | match |
+| `{id:int}` | `\d+` | **int** (cast oleh matching) | **404** — narrowing match, bukan validasi di controller |
+
+Tipe kaya (uuid, slug, tanggal) BUKAN miliki route table — itu validasi
+input (FormRequest/use case), bukan pattern URL.
+
+**`ip()` adalah METHOD; `$attributes` private.** Dua jebakan akses member
+yang kena Fase 7 ERP (satu `Warning: Undefined property` yang — bila
+`display_errors=On` — tercetak KE DALAM BODY sebelum JSON: response
+"200"-terlihat dengan body rusak; bukti eksekusi: warning PHP muncul di
+tengah output stream). r4.6 membekali dua sisi:
+
+1. `ip()` adalah method (`$request->ip()`), dan sengaja TIDAK proxy-aware —
+   `X-Forwarded-For` adalah header yang bisa dipalsukan klien; percaya itu
+   untuk kolom audit lebih buruk daripada `null`. `$request->ip` (property)
+   kini shim kompatibel yang mengembalikan persis `ip()` — bentuk kanonik
+   tetap method (tidak ada deprecation yang diterbitkan karena environment
+   kelas sandbox ini mencetak deprecation ke body juga).
+2. Properti LAIN yang tidak dikenal melempar `LogicException` yang menyebut
+   method sebenarnya — gagal-keras, di-render `ErrorHandler` sebagai 500,
+   tidak pernah 200 terkontaminasi: `$request->attributes` (private) →
+   pakai `attribute('key')` / `withAttributes()`; `$request->post` → pakai
+   `input('key')`.
+
+`display_errors=Off` tetap wajib di production (konfigurasi runtime/php.ini
+— framework tidak pernah menyentuhnya); dokumen ini menjelaskan apa yang
+terjadi bila nyala.
 
 ---
 

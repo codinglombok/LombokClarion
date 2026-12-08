@@ -50,7 +50,16 @@ final class DevInstallGuard
         // slashes, and a Windows-style SCRIPT_NAME would otherwise dirname
         // down to "." and read as a root-relative directory.
         $scriptName = strtr((string) ($server['SCRIPT_NAME'] ?? ''), '\\', '/');
-        $scriptDir = rtrim(dirname($scriptName), '/');
+
+        // Normalise AFTER dirname too: on Windows builds dirname() hands back
+        // backslash-separated results — a root-relative SCRIPT_NAME like
+        // "/index.php" dirnames down to "\\" — and rtrim('/', ...) cannot
+        // strip a trailing backslash. The docroot check below then saw "\\"
+        // instead of "" and false-positived the CLEANEST install shape with
+        // "Sub-directory install detected". Windows CI caught it
+        // (Test (Windows, PHP 8.3)); a Laragon/Apache Windows dev would have
+        // hit the same 500 on a stock install.
+        $scriptDir = rtrim(strtr(dirname($scriptName), '\\', '/'), '/');
 
         // "" = docroot IS public/. "/public" = docroot is the project root and
         // the root .htaccess shim rewrote into public/ (Laragon auto-vhost).

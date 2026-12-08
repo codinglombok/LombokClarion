@@ -1,65 +1,99 @@
 # Changelog
 
-## Unreleased — Onboarding & Windows hardening (2026-11-28)
+> All notable changes to LombokClarion. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+> versioning: SemVer (lockstep across all `lombokclarion/*` packages — see
+> [docs/adr/0005-lockstep-semver-monorepo.md](docs/adr/0005-lockstep-semver-monorepo.md)).
+>
+> **Where the detail lives:** the itemized, per-finding framework log is
+> [`docs/FRAMEWORK-CHANGELOG.md`](docs/FRAMEWORK-CHANGELOG.md) (one section per
+> release, each carrying the LK-IDs it closes and the suite counts). This root
+> file is the index; feedback provenance is
+> [`docs/FEEDBACK-LOMBOKCLARION.md`](docs/FEEDBACK-LOMBOKCLARION.md).
 
-Filed after a real fresh-clone failure report (Laragon / Windows / PHP 8.3.30:
-`GET /` → 500, Avast quarantining `tests/run-all.php`, 1 test failure, teardown
-warnings). Root cause of the 500 reproduced exactly in a controlled environment:
-the #44 guard correctly refused to boot (`APP_KEY is missing, still the repo
-default...`), but the only documented fix (`openssl rand -hex 32`) is not
-available on a default Windows PATH and the copied `.env.example` was never
-loaded — the framework had no `.env` loader at all, so `cp .env.example .env`
-did nothing and the actionable message lived only in `storage/logs`.
+## [Unreleased] — onboarding & Windows hardening (on the canonical repo `main`, ≤ 2026-11-28)
 
-- **`.env` loader** — `bootstrap/env.php`, required from `autoload.php` before
-  any config read. Conventional semantics: real environment always wins
-  (the harness contract `putenv('APP_ENV=testing')` before autoload stays
-  authoritative), `KEY=VALUE` / `export` / quotes / comments / BOM tolerated,
-  no interpolation, malformed lines skipped. `.env.example`'s claim that
-  "either keep this .env, or inline them" is now TRUE instead of aspirational.
-- **`lombokclarion key:generate`** — Windows-safe APP_KEY bootstrap
-  (64 hex chars from `random_bytes`). Creates a bootable `.env`
-  (`APP_ENV=local` + key) in one command; refuses to overwrite an existing key
-  without `--force`; `--force` warns that rotation invalidates every HMAC;
-  `--show` prints for pipelining into a secret manager; the secret is never
-  echoed by default; preserves an author-written `APP_ENV`.
-- **`lombokclarion doctor`** — first responder for a 500 whose message is only
-  in the log. Checks PHP version, the extensions the framework loads,
-  Argon2id availability (WARN — the web app serves without it), `.env`
-  presence, APP_ENV/APP_KEY judged by the SAME rules as
-  `ServiceFactories::appKey()` (key value never printed), sqlite DB existence
-  + writability, `storage/` + `storage/logs/` writability, and compiled
-  artifacts (WARN). Exit 1 names each fix.
-- **500 page points at the fix** — a static hint (log path, `doctor`,
-  `.env.example`) added to `errors/500`; zero environment detail leaves the
-  HTTP surface, the hint is content-free about the deployment.
-- **LoggingTest made OS-deterministic** — the "mkdir fails" case used
-  `/proc/nope/app.log`, which on Windows resolves to `C:\proc\nope\app.log`
-  and the recursive mkdir SUCCEEDS there ("Expected exception was never
-  thrown"). The impossible parent is now an existing FILE, which fails
-  `mkdir()` on every OS. Failure observed on Laragon/PHP 8.3, not guessed.
-- **Windows-safe SQLite teardown** — ConnectionManagerTest/MultiTenancyTest
-  unlinked `.sqlite` files while cached PDO handles were open; Windows locks
-  them (`Resource temporarily unavailable`) and spammed teardown warnings.
-  New shared helper `tests/Support/TempDirCleanup.php` releases holders, then
-  deletes with a bounded retry that absorbs AV-scanner holds; leftovers are a
-  STDERR note, never a failure.
-- **MultiTenancyTest null-safe echo controller** — the no-tenant-middleware
-  route test raised "Attempt to read property id on null" twice per run;
-  the controller now uses an explicit null-safe branch with unchanged
-  assertions.
-- **favicon.ico + `<link rel="icon">`** — removes the perpetual 404 in dev
-  server logs.
-- **README** — quick start now leads with `key:generate` + `doctor`; links
-  `docs/HOW-TO.md` (Laragon/Windows setup, antivirus exclusion, php.ini
-  cleanup, troubleshooting table).
-- Verified: 552 tests / 1744 assertions, 0 failures on PHP 8.4.23 & 8.5.8;
-  465/1556 (+10 skipped: argon2-dependent) on 8.3.32; full ci.yml simulation
-  30/30; end-to-end `GET /` 500 → `key:generate` → 200; the new suites cover
-  the loader semantics, both commands' exit codes, and the never-print-key
-  guarantee.
+Work that predates the release train and has not yet been its own tag on the
+canonical repo: Laragon/Windows onboarding, case-collision guard, deep
+doctor checks. Detail: [docs/FRAMEWORK-CHANGELOG.md §"Unreleased on the canonical repo"](docs/FRAMEWORK-CHANGELOG.md).
 
-## 1.0.0
+## [2.6.1] — CI-gate compliance (2026-12-08)
+
+### Fixed
+
+- `SchemaBuilder::dropTable()` passes through `TrustedDdl::mark()` (sprintf
+  + quoted identifier, behavior-identical) — the framework's own
+  `audit:sql packages` CI gate is green again (it flagged the bare
+  concatenation form on every build since round 1).
+- The windows CI job runs `key:generate` before the `doctor` smoke — a bare
+  checkout has no `.env`, and `doctor` (correctly) fails without one; the
+  step can now pass and regains its meaning as an environment smoke test.
+- Suite: 684 tests / 2159 assertions, no test changes.
+
+## [2.6.0] — LK-D14 controller invocation contract + Request member access (2026-12-07)
+
+- `Kernel::dispatch` enforces the `($request)`-only invocation contract with
+  a reflection guard naming the exact fix per parameter
+  (`$template → $request->attribute('template')`).
+- `Request::__get`: `ip` compat shim → `ip()`; any other unknown property
+  throws `LogicException` (a 500, never a contaminated 200).
+- `docs/HOW-TO.md` §3c "Controller & route params".
+- Suite: 684 tests / 2159 assertions. Tree = build `r4.6`.
+  Detail: [docs/FRAMEWORK-CHANGELOG.md §v2.6.0](docs/FRAMEWORK-CHANGELOG.md).
+
+## [2.5.1] — LK-D13 template grammar, docs-only (2026-12-07)
+
+- `docs/HOW-TO.md` §3b "Template syntax — grammar view": directives,
+  auto-escape/raw rules, concat `.`, no `@php` by design, the FQCN
+  raw-output rule. No framework code changed (suite stays 677 / 2129).
+  Tree = build `r4.5`.
+
+## [2.5.0] — LK-D12 sanctioned data migrations (2026-12-07)
+
+- `SchemaBuilder::statement($sql, $bindings)` — DML with mandatory
+  placeholders, the DML sibling of `execTrustedDdl()`.
+- `MigrateCommand`/`SeedCommand` accept the `factories` map.
+- Suite: 677 tests / 2129 assertions. Tree = build `r4.4`.
+
+## [2.4.0] — LK-D11 QueryBuilder alias FROM / selectAs / aliased joins (2026-12-07)
+
+- `new QueryBuilder($pdo, 't', alias: 'wa')`, `selectAs([...])`,
+  `join(..., alias:)` — projections expressible on the builder again.
+- Suite: 671 tests / 2107 assertions (+8 `LkFeedbackD11Test`).
+  Tree = build `r4.3`.
+
+## [2.3.0] — Vendor sync (2026-12-06)
+
+- LombokCSS v0.1.13 → v0.1.14; LombokCharts v0.1.0 → v0.1.10 (post-audit);
+  `packages/table-sheet` PHP port at TypeScript v1.0.2 parity (+14 tests).
+- Suite: 663 tests / 2076 assertions. Tree = build `r4.2-sync`.
+
+## [2.2.1] — Adoption verification: doctor mirrors the boot .env load (2026-12-06)
+
+- `DoctorCommand` loads `rootDir/.env` via `bootstrap/env.php` before
+  judging APP_ENV/APP_KEY/DB_*; optional `envLoader` override. Bugfix-only.
+- Suite: 649 tests / 2012 assertions. Tree = build `r4.1`.
+
+## [2.2.0] — Release train: DX audit D1–D18 + project ERP feedback rounds 1–4 (2026-12-04)
+
+- Rounds 1–4 merged: DX audit response (D1–D18), LK-B01…B05 (compiler,
+  rate limiting, runners, trusted DDL, doctor exactness), LK-D01…D10
+  (autoload.app.php, make:* modular, LazyMiddleware, templateSuffix,
+  insertOrIgnore/returning, Route::public/csrfExempt inline, SchemaTypes,
+  compiled-boot parity with the optimize probe).
+- Suite: 562 tests / 1824 assertions at the tag point.
+  Detail: [docs/FRAMEWORK-CHANGELOG.md §v2.2.0](docs/FRAMEWORK-CHANGELOG.md)
+  (rounds 1–4 with every LK-ID itemized).
+
+## [2.1.0] / [2.0.0] — historical line (canonical repo, ≤ 2026-11-28)
+
+`v2.1.0` shipped pointing at the same commit as `v2.0.0` — recorded as the
+precedent behind the "a tag is only ever cut on a NEW commit" rule
+([ADR-0005](docs/adr/0005-lockstep-semver-monorepo.md)). Contents: the
+monorepo/packaging era of the framework (see the release playbook and the
+audits under `docs/audits/`).
+
+## [1.0.0] — first complete framework (staged passes)
+
 Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
 
 - **Stage 1** — Core: Container (+AOT compiler → zero-reflection CompiledContainer),
@@ -132,7 +166,7 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   written rollback runbook, backup-before-migrate first). DEPLOYMENT.md gains the
   first-admin user:create step; .env.example documents LOMBOKCLARION_PASSWORD.
   262 tests.
-- **First consumer (SIGAP-MP Tahap 1)** — #46: whereNull()/whereNotNull() (IS NULL
+- **First consumer application (stage-1 port)** — #46: whereNull()/whereNotNull() (IS NULL
   inexpressible via bound params; dedicated methods, 'is' operator stays rejected).
   Open packaging gap: validation.* catalogs should ship with the package. 263 tests.
 - **Validation i18n packaging** — #47: validation.* catalogs (24 locales) now ship
@@ -269,3 +303,116 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   metapackage was the only one of 19 without a path repository entry).
   **333 tests** (300 + 33), gates 1–3 green with no new `audit:security`
   warnings; PHPStan still unverified here.
+
+- **Vendor sync (2026-12-06, r4.2)** — adopted the fixed upstream artifacts referenced by
+  the integrator feedback docs; three syncs in one pass. **(1) LombokCSS v0.1.13 → v0.1.14**
+  (FEEDBACK-LOMBOKCSS CS-D01/D02/D03/D05 + the audit's critical dark-overlay fix): vendored
+  dist now carries the `:lang()` typography hook, per-theme `color-scheme` + auto-dark
+  preset pairs behind a `:where()` guard (intrinsically-dark presets no longer collapse
+  under an OS-dark generic overlay), `@page` A4 print setup, and a version banner inside
+  the artifact; `optimize` re-published the content-hashed copy
+  (`lombok.min.17ed777e6310.css`). The quiet-editorial preset stays framework-side
+  (upstream adopted it into the community registry, not the bundle). **(2) LombokCharts
+  v0.1.0 → v0.1.10 (post-audit build)** — the LC-D01/D02/D03 fix set: `config.format`
+  per-chart formatter hooks + `Intl` factories (`intlCurrency('id-ID','IDR')`), fail-loud
+  data validation plus a public `validate()`, `toPNG(scale)` print export, and
+  `prefers-reduced-motion` honored; re-published as
+  `lombok-charts.umd.min.ad1a8cbf92c6.js`. **(3) table-sheet PHP port synced to upstream
+  TS v1.0.2 behavior** (FEEDBACK-LOMBOKTABLESHEET TS-D01/D02/D03/D05 — upstream ships
+  these only on the TS side, PHP/Go land in its v1.1.0, so the port was applied here from
+  `formats/coerce.ts` + `csv.ts`): new `Formats\Coerce` with locale-aware
+  `parseLocaleNumber` (strict 3-digit grouping — id-ID `1.234.567,89` now imports as
+  1234567.89 instead of a string), `coerceCell`, `sniffDelimiter`, `stripBom`;
+  `CsvCodec::decode` gained non-breaking named params (`locale` now actually drives
+  coercion, `coercion: 'none'` for master data, per-column `columnTypes` overrides
+  producing `ImportWarning{row, col}`, `delimiter: 'auto'`, a `maxRows` guard defaulting
+  to 2,000,000) and always strips a leading UTF-8 BOM; `encode` gained opt-in
+  `escapeFormulas` (`'`-prefix on `=`/`+`/`-`/`@` string cells, numbers untouched) and
+  `bom`; decode still can never produce formula cells (pinned by test). 14 locking tests
+  mirror upstream `formats.test.ts`. **663 tests / 2076 assertions green** (was
+  649/2012); container parity probe 32 ids, 0 mismatches.
+
+- **LK-D11 (2026-12-07, ERP Fase 3 Payroll)** — `QueryBuilder` join projections:
+  `new QueryBuilder($pdo, 'worker_attendance', alias: 'wa')` renders
+  `FROM "worker_attendance" AS "wa"` (alias validated like any identifier,
+  SELECT only — insert/update/delete keep the bare table), `selectAs(['wa.id' =>
+  'id', 'w.full_name' => 'worker_name'])` renders properly-split aliased columns
+  (`select('wa.id AS id')` quoted the whole string as ONE identifier), and
+  `join()/leftJoin(..., alias: 'w')`. Invalid identifiers (spaces, dots, quotes
+  in aliases) still throw `QueryException`; ERP's exact 4-table Fase-3
+  projection is pinned end-to-end on SQLite plus the MySQL-grammar variant
+  (8 tests in `tests/LkFeedbackD11Test.php`). Drop-in verified against ERP
+  v0.4.0: its 104-test suite stays green with only `QueryBuilder.php` copied
+  over — TD-30 (raw-PDO projection workarounds) can move back onto the
+  builder. **671 tests / 2107 assertions green**; doctor / parity probe (32
+  ids, 0 mismatches) / `audit:sql` / `audit:security` all pass on a fresh
+  smoke copy.
+
+- **LK-D12 (2026-12-07, ERP Fase 5 Keuangan & Periode)** — data migrations
+  get a sanctioned path. `SchemaBuilder::statement(string $sql, array
+  $bindings = []): int`: trusted, placeholder-bound DML — the DML sibling of
+  `execTrustedDdl()` (which correctly rejected `INSERT INTO new SELECT …`
+  backfills, while the PDO itself stayed private). Rules mirror the DDL hatch:
+  every dynamic value is a bound parameter, nothing user-supplied, migration
+  code trusted; static literals in migration SQL stay fine. Because binding
+  IS the safe path, the call site passes `audit:sql` without a marker; the
+  return value (affected rows) lets a backfill assert its own progress.
+  `MigrateCommand` and `SeedCommand` now carry the round-2 (LK-B03)
+  `factories` map that the CLI previously dropped — a migration with a
+  constructor dependency (PDO for a backfill, hasher, clock) is runnable from
+  the CLI for the first time; manifests stay plain ordered class-string lists.
+  `TrustedDdl::mark()`'s rejection message now points at the new door. The
+  exact LK-D12 scenario is pinned by 6 tests (`tests/LkFeedbackD12Test.php`):
+  the SQLite table-rebuild migration (CREATE → backfill → DROP → RENAME,
+  transactional, idempotent, post-rebuild NOT NULL enforced), statement()
+  binding discipline incl. quotes inside values, the rejection-row-count
+  proof, and both commands' CLI factories paths plus non-breaking defaults.
+  **677 tests / 2129 assertions green**; doctor / `audit:sql` /
+  `audit:security` (4 standing advisories, no issues) / container parity
+  probe pass.
+
+- **LK-D13 (2026-12-07, ERP Fase 6 Sekolah, Survey & BI — docs-only)** — the
+  template grammar is now documented (§3b "Template syntax" in
+  `docs/HOW-TO.md`); until now it lived only in the `ViewCompiler` docblock,
+  and ERP Fase 6 hit exactly the two undocumented traps: `@php … @endphp`
+  does not exist (unknown `@` tokens pass through as literal text — the
+  block never executed and surfaced verbatim in the page), and `.` is the
+  concat operator (Blade's `~` is a hard `ParseError`). The section covers —
+  every claim verified by execution on this build — the two echo forms
+  (`{{ }}` always escapes `ENT_QUOTES`/UTF-8/null-safe; `{!! !!}` is raw and
+  flagged by the default-on `audit:sql` scan unless the expression contains
+  `Safe::mark(`), the full directive list with parenthesised arguments and
+  the exact `Unbalanced parentheses` ViewException, `@include` scope
+  inheritance, dot-to-directory view names and the LK-D04 template suffix,
+  the controller-builds-JSON/thin-template pattern mirroring
+  `resources/views/dashboard.lc.php`, and the two raw-output rules an app
+  team learned the hard way: raw echoes must use the FQCN
+  `\LombokClarion\View\Safe::mark()` (compiled views have no namespace —
+  bare `Safe::` is `Class "Safe" not found`), and `Safe::mark()` is a review
+  marker, not a filter. Unknown-directive detection was deliberately NOT
+  added: any `@word` can be legitimate template text (email, CSS `@media`),
+  so the pass-through failure mode stays and is now documented. No framework
+  code changed; suite unchanged at 677 tests / 2129 assertions.
+
+- **LK-D14 (2026-12-07, ERP Fase 7 Impor Excel & Cut-over)** — the controller
+  invocation contract is now enforced with direction, and the Request
+  property-access footgun is disarmed. Controllers are ALWAYS invoked with
+  `($request)` only; route placeholders arrive via `$request->attribute()`.
+  A two-argument controller (other frameworks' convention) used to die at
+  HTTP as a raw `ArgumentCountError` while unit tests stayed green (they
+  call the handler directly) — exactly the ERP Fase 7 trap. Now
+  `Kernel::dispatch` reflects the method and fails with a `RuntimeException`
+  naming the method, the offending parameters, the per-param fix
+  (`$template → $request->attribute('template')`), the matched route, and
+  HOW-TO §3c; defaulted/variadic parameters stay satisfied by the
+  single-argument call. `Request::__get` keeps `$request->ip` working as a
+  compat shim (exactly `ip()`; no deprecation emitted — this environment
+  class prints deprecations into the body too) and turns every other unknown
+  property into a `LogicException` naming the real methods — the ERP's
+  "Undefined property" warning used to print INTO the response body under
+  display_errors=On, shipping a corrupt "200" (mechanism verified by
+  execution). `docs/HOW-TO.md` gains §3c "Controller & route params" (the
+  contract, `attribute()`, the `{id:int}` narrowing+cast table, the verbatim
+  guard message, the deliberately-not-proxy-aware `ip()`, the
+  display_errors note). Suite: **684 tests / 2159 assertions green**
+  (LkFeedbackD14Test, 7 tests).
