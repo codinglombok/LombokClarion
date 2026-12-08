@@ -43,8 +43,25 @@ return function (): Container {
     // Live handles (PDO, ConnectionManager) come from bootstrap/externals.php —
     // the same file the optimized boot path uses, so dev and compiled boots
     // bind identical objects. See finding #40 for why this is one file.
-    foreach ((require __DIR__ . '/externals.php')() as $id => $instance) {
-        $container->instance($id, $instance);
+    //
+    // Bound LAZY (finding D18): the externals closure runs on FIRST RESOLVE,
+    // never at boot, with one memoized result shared by both ids (one PDO,
+    // no second handle). `doctor` and `key:generate` never resolve either id,
+    // so the first-responder command runs to full completion with the
+    // database server down — instead of dying with a bare PDO fatal before
+    // it diagnoses anything. Web boot is unaffected: public/index.php keeps
+    // its own eager externals wiring (a web request genuinely needs the DB).
+    // The compiler never serializes these bindings — both ids are in
+    // optimize's `externallyProvided` list, so the closures never reach a
+    // compiled container.
+    $externals = null;
+    $loadExternals = static function () use (&$externals): array {
+        return $externals ??= (require __DIR__ . '/externals.php')();
+    };
+    foreach ([PDO::class, ConnectionManager::class] as $externalId) {
+        $container->singleton($externalId, static function () use ($loadExternals, $externalId) {
+            return $loadExternals()[$externalId];
+        });
     }
 
     $container->singleton(TenantAwareConnection::class, [ServiceFactories::class, 'tenantAwareConnection']);
@@ -85,7 +102,11 @@ return function (): Container {
     // would capture a boot context no request ever sees (finding #41).
     $container->bind(\LombokClarion\Auth\Authenticate::class, [ServiceFactories::class, 'authenticate']);
     $container->singleton(\LombokClarion\Http\RequestContext::class, [ServiceFactories::class, 'requestContext']);
-    $container->bind(InMemoryRateLimitStore::class, [ServiceFactories::class, 'rateLimitStore']);
+    // LK-B02: the automatic pick (DB-backed on per-request runtimes, memory on
+    // long-running ones) binds to the INTERFACE; the concrete memory class keeps
+    // its own binding for consumers that explicitly want it.
+    $container->singleton(RateLimitStore::class, [ServiceFactories::class, 'rateLimitStore']);
+    $container->bind(InMemoryRateLimitStore::class, [ServiceFactories::class, 'inMemoryRateLimitStore']);
 
     // --- Storage (lombokclarion/storage) -----------------------------------
     // Interface → LocalStorage rooted at storage/app (ServiceFactories::storage).

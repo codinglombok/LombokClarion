@@ -23,3 +23,5 @@
 # Sandbox / CI scratch
 /phpstan.phar
 /autoload.php.shim
+# Compiled view templates (regenerated from resources/views on the fly)
+/storage/views/

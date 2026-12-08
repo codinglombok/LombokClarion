@@ -71,7 +71,7 @@ documentation:
       - any-glob-to-any-file:
           - docs/**
           - README.md
-          - CHANGELOG.md
+          - docs/FRAMEWORK-CHANGELOG.md
           - CONTRIBUTING.md
           - SECURITY.md
 

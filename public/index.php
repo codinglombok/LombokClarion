@@ -6,11 +6,23 @@ require __DIR__ . '/../autoload.php';
 
 use LombokClarion\Routing\Adapters\FpmAdapter;
 use LombokClarion\Container\CompiledContainer;
+use LombokClarion\Http\DevInstallGuard;
 use LombokClarion\Http\Errors\ErrorHandler;
 use LombokClarion\Routing\CompiledRouteMatcher;
 use LombokClarion\Routing\Kernel;
 use LombokClarion\Security\SecurityHeaders;
 use LombokClarion\View\StaticAssetsMiddleware;
+
+// Finding D3.1 — a sub-directory install can never work (routes match the
+// full request path, assets render absolute), and used to fail as a stream
+// of confusing 404s. Dev-gated, cli-server-exempt; production is untouched.
+$devInstallViolation = DevInstallGuard::violation($_SERVER, getenv('APP_ENV'));
+if ($devInstallViolation !== null) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo $devInstallViolation;
+    exit(1);
+}
 
 // Compiled container from `lombokclarion optimize`: when present, the
 // definition graph loads as a plain PHP array — no binding closures run,

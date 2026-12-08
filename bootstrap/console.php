@@ -89,8 +89,34 @@ return function (Container $container): ConsoleKernel {
         );
     });
 
-    $container->singleton(\LombokClarion\Console\BuiltIn\DoctorCommand::class, function () {
+    $container->singleton(\LombokClarion\Console\BuiltIn\DoctorCommand::class, function (ContainerInterface $c) {
         return new \LombokClarion\Console\BuiltIn\DoctorCommand(
+            rootDir: dirname(__DIR__),
+            // `doctor --deep` compares the LIVE route-table fingerprint against
+            // storage/routes.compiled.php (finding D9). The closure stays lazy —
+            // plain `doctor` never builds routes, so it still runs with a dead DB
+            // (finding D18) or even without a bootable container.
+            routeFingerprint: static function () use ($c): string {
+                return \LombokClarion\Routing\RouteCompiler::fingerprint(
+                    (require __DIR__ . '/routes.php')($c)
+                );
+            },
+            assetSourceDirs: [dirname(__DIR__) . '/resources'],
+            // `doctor --deep` verifies the SAME store the app resolves, so
+            // its verdict cannot disagree with runtime behaviour (LK-B02):
+            // memory-backed on a per-request runtime means the limiter is a
+            // silent no-op and the warning names the fix.
+            rateLimitStoreProbe: static function () use ($c) {
+                return $c->get(\LombokClarion\Security\RateLimitStore::class);
+            },
+        );
+    });
+
+    // `serve` — the one-command cross-platform dev server (finding D4). Takes
+    // paths, not services: it must start even when the container cannot boot
+    // (that state is exactly what its pre-flight warnings describe).
+    $container->singleton(\LombokClarion\Console\BuiltIn\ServeCommand::class, function () {
+        return new \LombokClarion\Console\BuiltIn\ServeCommand(
             rootDir: dirname(__DIR__),
         );
     });
@@ -167,6 +193,7 @@ return function (Container $container): ConsoleKernel {
     $console->register(WorkCommand::class);
     $console->register(\LombokClarion\Console\BuiltIn\KeyGenerateCommand::class);
     $console->register(\LombokClarion\Console\BuiltIn\DoctorCommand::class);
+    $console->register(\LombokClarion\Console\BuiltIn\ServeCommand::class);
 
     return $console;
 };

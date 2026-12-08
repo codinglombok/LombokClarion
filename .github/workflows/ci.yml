@@ -23,6 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Finding D2.1: two tracked paths differing only by case are ONE file on
+      # Windows/macOS — the D2 incident (CHANGELOG.md + changelog.md). Cheapest
+      # possible guard, runs before anything else can add files.
+      - name: Case-collision guard (Windows/macOS portability)
+        run: php bin/check-case-collisions.php
+
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
@@ -73,3 +79,37 @@ jobs:
           php bin/lombokclarion audit:security
           php bin/lombokclarion audit:sql app --explain
           php bin/lombokclarion audit:sql packages --explain --exclude=packages/persistence/src/QueryBuilder.php
+
+  # Finding D12: the Laragon incident class (fresh-clone 500 on Windows, Avast
+  # quarantining a test file, .htaccess/portability regressions) can only be
+  # caught BEFORE a release by running the suite on Windows itself. One job,
+  # the same runner, the minimum extension set a Windows dev box has.
+  windows:
+    runs-on: windows-latest
+    name: Test (Windows, PHP 8.3)
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Case-collision guard (Windows/macOS portability)
+        run: php bin/check-case-collisions.php
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, sqlite3, openssl, mbstring, fileinfo, tokenizer, dom, json, sodium
+
+      - name: Build artifacts (migrate + optimize)
+        run: |
+          php bin/lombokclarion migrate
+          php bin/lombokclarion optimize
+
+      - name: Test suite
+        run: php tests/run-all.php
+
+      # doctor doubles as an environment smoke test on a stock Windows runner:
+      # exit 0 here is what a fresh Laragon machine should reproduce.
+      - name: doctor smoke (must pass on a coherent local env)
+        run: php bin/lombokclarion doctor
+
+      - name: Security audit
+        run: php bin/lombokclarion audit:security

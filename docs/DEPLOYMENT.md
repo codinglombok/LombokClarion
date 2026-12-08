@@ -22,18 +22,88 @@ Supporting files already in the repo:
 5. First admin user (there is no register route by design):
    `LOMBOKCLARION_PASSWORD='...' php bin/lombokclarion user:create admin@example.com`
    — password via env, never argv (argv is visible in `ps` and shell history).
+6. **Rate limiting is runtime-sensitive (finding LK-B02).** The in-memory
+   store resets on EVERY request under FPM/php -S/cgi (the container is
+   rebuilt per request), so limits and login lockouts would be a silent no-op.
+   The framework now auto-picks the DB-backed store (`rate_limit_buckets`,
+   created by `migrate`) on per-request runtimes; memory is used only on
+   long-running runtimes (Swoole/Roadrunner). `doctor --deep` warns when the
+   binding is memory-backed without justification. For horizontal scale across
+   many machines, bind a Redis implementation of `RateLimitStore`.
 
 ## Local dev server (U-S1-6)
 The #44 guard treats a MISSING `APP_ENV` as production and refuses to boot —
 fail-safe, so a forgotten env file cannot silently run with the public dev key.
-That means a bare `php -S localhost:8000 -t public` greets every first-time
-consumer with a 500 and a remediation message. The intended dev invocation is:
+The intended dev invocation is one command, on every OS (bash, CMD, PowerShell):
 
 ```sh
-APP_ENV=local APP_KEY=$(openssl rand -hex 32) php -S localhost:8000 -t public
+php bin/lombokclarion serve                 # http://127.0.0.1:8080
+php bin/lombokclarion serve --port=8081     # port busy? pick another
 ```
 
+`serve` runs `php -S` with the right docroot and a router script for you —
+the old hand-typed form (`APP_ENV=local APP_KEY=$(openssl rand -hex 32)
+php -S localhost:8000 -t public`) is bash syntax that FAILS in CMD and
+PowerShell, which is exactly why the command exists (finding D4).
+`key:generate` + `.env` cover the env part. `serve` is DEV ONLY: `php -S` is
+single-threaded and unhardened — production is nginx+FPM, Docker, or
+serverless below.
+
 (or copy `.env.example` to `.env` first — same effect, persists across runs).
+
+## Laragon (Windows)
+
+Laragon is the most common local stack in Indonesia and ships **Apache +
+MySQL by default**. Three things to know:
+
+**1. URLs — use a vhost, never a sub-directory.**
+
+- Auto-vhost: Laragon creates `http://<folder>.test/` automatically (docroot =
+  project root). The ROOT `.htaccess` (added in finding D1) maps everything
+  into `public/` and the framework's own `public/.htaccess` finishes the
+  front-controller rewrite — zero configuration.
+- Custom vhost with docroot = `public/`: also works out of the box.
+- `http://localhost/<folder>/` (sub-directory) is **NOT supported** — routes
+  match the full request path and asset URLs are absolute. With
+  `APP_ENV=local` the app now DETECTS this shape and fails with one
+  actionable message naming the fix (`DevInstallGuard`, finding D3.1) instead
+  of a stream of 404s.
+- No vhost at all? `php bin/lombokclarion serve`.
+
+**2. Which 404 is which.**
+
+- A plain serif **"Not Found" Apache page** = the request never reached the
+  app: docroot/rewrite is wrong → check that `.htaccess` files exist and
+  `AllowOverride` permits them.
+- A **themed, branded 404 page** = the app received the request and genuinely
+  has no route for it (a framework verdict, not a web-server one).
+
+**3. MySQL / MariaDB (Laragon's default DB).**
+
+```
+CREATE DATABASE my_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+then switch `.env` from the SQLite block to the ready-made MySQL block
+(`DB_DRIVER=mysql`, `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_DATABASE=my_app`,
+`DB_USERNAME=root`, empty `DB_PASSWORD=` — Laragon's root has none, and an
+empty password is preserved, not treated as unset). `DB_DRIVER` is honoured
+by boot AND `doctor` (finding D7): `doctor` checks `pdo_mysql` for this
+driver and runs TWO live probes with a 3-second timeout — (a) the server
+answers (failure = server down / host wrong → Start All), (b) the database
+exists and the credentials match (failure = CREATE DATABASE / wrong
+password). Two different symptoms, two different fixes, named by the same
+command. `DB_DRIVER=mariadb` behaves identically (same DDL grammar, same
+`pdo_mysql` extension).
+
+The rest of the bootstrap chain is identical on Windows (no bash-only
+syntax anywhere): `key:generate` → `migrate` → `seed` (demo) or
+`LOMBOKCLARION_PASSWORD=... user:create` (real account) → `optimize` →
+`serve` or the vhost. One PHP-build note (finding D5): `user:create` needs
+Argon2id — if this PHP build lacks it, the command says so BEFORE touching
+the database, with the exact Laragon fix (Menu > PHP > Version > a build
+with sodium, or remove `;` from `extension=sodium` in php.ini), instead of
+throwing a raw exception.
 
 ## Rollback runbook
 Order matters: **backup before migrate, every deploy**.

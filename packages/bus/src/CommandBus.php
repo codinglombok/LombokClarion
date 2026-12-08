@@ -49,4 +49,20 @@ class CommandBus
     {
         return isset($this->handlers[$commandClass]);
     }
+
+    /**
+     * Finding LK-D10 — read-only view of the registration map, so build-time
+     * tooling (`lombokclarion optimize`) can see WHICH handler classes the
+     * bus will resolve at request time. Without it, a handler registered
+     * here but listed nowhere else works on dev boot (which autowires
+     * concrete classes) and throws NotFoundException on compiled boot
+     * (which only knows what it compiled) — a parity gap that only shows
+     * up in production.
+     *
+     * @return array<class-string, class-string> command => handler
+     */
+    public function handlers(): array
+    {
+        return $this->handlers;
+    }
 }

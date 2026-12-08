@@ -100,7 +100,7 @@ Structure: **Composer monorepo, 15 packages** + an end-to-end example app
 
 ## GitHub repository file completeness
 - [x] `LICENSE` (MIT) · `package.json` (validated; npm is only used to refresh vendored assets via `npm run assets:update` — the runtime stays zero-dependency)
-- [x] `CHANGELOG.md` (7-stage history) · `CONTRIBUTING.md` (constitution rules + quality-gate workflow) · `SECURITY.md` (private reporting; audit false-negatives are security bugs) · `CODE_OF_CONDUCT.md` · `SUPPORT.md`
+- [x] `docs/FRAMEWORK-CHANGELOG.md` (7-stage history) · `CONTRIBUTING.md` (constitution rules + quality-gate workflow) · `SECURITY.md` (private reporting; audit false-negatives are security bugs) · `CODE_OF_CONDUCT.md` · `SUPPORT.md`
 - [x] `.editorconfig` · `.gitattributes` (LF, min.* no-diff, export-ignore tests/docs)
 - [x] `.github/`: ISSUE_TEMPLATE (bug + feature), PULL_REQUEST_TEMPLATE, dependabot.yml (validated), workflows: `ci.yml`, `npm-publish.yml` (publish on Release with provenance), `pages.yml` (auto-build docs site — all three YAML-validated)
 

@@ -50,6 +50,18 @@ final class UserCreateCommand implements Command
             return 1;
         }
 
+        // Finding D5 — pre-check the hasher BEFORE touching the database.
+        // This is the FIRST command a new developer runs that needs Argon2id,
+        // and a raw SecurityException with a stack trace reads as "the app is
+        // broken". Name the fix instead (Laragon's PHP builds toggle sodium
+        // from php.ini), then point at doctor for verification.
+        if (!defined('PASSWORD_ARGON2ID')) {
+            fwrite(STDERR, "[!] Argon2id is not available in this PHP build — cannot hash a password.\n");
+            fwrite(STDERR, "    Laragon: Menu > PHP > Version > pick a build with sodium; or open php.ini and remove the ';' from: extension=sodium\n");
+            fwrite(STDERR, "    Then verify with: php bin/lombokclarion doctor\n");
+            return 1;
+        }
+
         $password = getenv('LOMBOKCLARION_PASSWORD');
 
         if ($password === false || $password === '') {
@@ -76,6 +88,8 @@ final class UserCreateCommand implements Command
         ]);
 
         echo "Created user $email (id $id).\n";
+        // Finding D6 — next steps, so the bootstrap chain never dead-ends here.
+        echo "Next: lombokclarion optimize, then serve (dev) or deploy (docs/DEPLOYMENT.md). Demo accounts instead: lombokclarion seed.\n";
         return 0;
     }
 }

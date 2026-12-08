@@ -3,3 +3,6 @@
 *.min.js -diff
 /tests export-ignore
 /docs export-ignore
+
+# Windows-only line endings for the CMD shim (LF breaks `%*` parsing on some CMD builds)
+*.bat text eol=crlf

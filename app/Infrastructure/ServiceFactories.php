@@ -32,7 +32,9 @@ use LombokClarion\Log\Logger;
 use LombokClarion\Persistence\ConnectionManager;
 use LombokClarion\Security\CsrfTokenManager;
 use PDO;
+use LombokClarion\Security\DatabaseRateLimitStore;
 use LombokClarion\Security\InMemoryRateLimitStore;
+use LombokClarion\Security\RateLimitStore;
 use LombokClarion\Security\SecurityConfig;
 use LombokClarion\View\AssetManifest;
 use LombokClarion\View\Theme;
@@ -190,9 +192,78 @@ final class ServiceFactories
         return new TenantAwareConnection($c->get(ConnectionManager::class), 'tenants');
     }
 
-    public static function rateLimitStore(ContainerInterface $c): InMemoryRateLimitStore
+    /**
+     * EXPLICITLY in-memory store binding — for consumers that KNOW their
+     * container lives across requests (Swoole et al.) and want the cheapest
+     * possible store. The automatic pick is rateLimitStore() above.
+     */
+    public static function inMemoryRateLimitStore(ContainerInterface $c): InMemoryRateLimitStore
     {
         return new InMemoryRateLimitStore();
+    }
+
+    /**
+     * Finding LK-B02 — pick the store that ACTUALLY works on this runtime.
+     *
+     * The container is rebuilt per request on FPM / php -S / cgi, so the
+     * in-memory store resets every request there (five failed logins never
+     * locked anything out — verified in the project ERP port). Rules:
+     *
+     *  - long-running container runtimes (Swoole, Roadrunner, workerman,
+     *    frankenphp): in-memory is correct and cheapest;
+     *  - everything else (including CLI, so `doctor` sees the same shape
+     *    the web server gets): DB-backed, provided the `rate_limit_buckets`
+     *    table exists — it is created by `migrate` (manifest entry);
+     *    without the table, fall back to memory and let `doctor --deep`
+     *    name the fix (`migrate`) rather than 500-ing a request.
+     */
+    public static function rateLimitStore(ContainerInterface $c): RateLimitStore
+    {
+        $longRunning = in_array(PHP_SAPI, ['swoole', 'roadrunner', 'workerman', 'frankenphp'], true);
+        if ($longRunning) {
+            return new InMemoryRateLimitStore();
+        }
+
+        try {
+            $pdo = $c->get(PDO::class);
+        } catch (\Throwable) {
+            // No database bound (or dead): memory is the only option left.
+            return new InMemoryRateLimitStore();
+        }
+
+        if (!self::rateLimitTableExists($pdo)) {
+            return new InMemoryRateLimitStore();
+        }
+
+        return new DatabaseRateLimitStore($pdo);
+    }
+
+    private static function rateLimitTableExists(PDO $pdo): bool
+    {
+        // No static cache on purpose: the binding is a singleton, so the
+        // factory runs once per process anyway — a process-lifetime static
+        // would leak a stale verdict across the tests' different fixtures.
+        $driver = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+
+        try {
+            $cached = match ($driver) {
+                'sqlite', 'sqlite2', 'sqlite3' => (bool) $pdo->query(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rate_limit_buckets'"
+                )->fetchColumn(),
+                'pgsql', 'postgres', 'postgresql' => (bool) $pdo->query(
+                    "SELECT to_regclass('public.rate_limit_buckets') IS NOT NULL"
+                )->fetchColumn(),
+                'mysql', 'mariadb' => (bool) $pdo->query(
+                    "SELECT 1 FROM information_schema.tables "
+                    . "WHERE table_schema = DATABASE() AND table_name = 'rate_limit_buckets'"
+                )->fetchColumn(),
+                default => false,
+            };
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $cached;
     }
 
     public static function viewEngine(ContainerInterface $c): ViewEngine
@@ -210,7 +281,13 @@ final class ServiceFactories
 
     public static function assetManifest(ContainerInterface $c): AssetManifest
     {
-        return AssetManifest::fromFile(dirname(__DIR__, 2) . '/storage/assets.manifest.php');
+        // $staleSources turns the D13 staleness heuristic on: when a source
+        // file under resources/ is newer than the manifest, layouts render
+        // the <!-- ASSET STALE --> comment and `doctor --deep` names the fix.
+        return AssetManifest::fromFile(
+            dirname(__DIR__, 2) . '/storage/assets.manifest.php',
+            staleSources: [dirname(__DIR__, 2) . '/resources']
+        );
     }
 
     /**

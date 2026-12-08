@@ -18,6 +18,11 @@ final class DemoWidgetsSeeder implements Seeder
 {
     private const COUNT = 5;
 
+    public static function description(): string
+    {
+        return 'Demo rows for the widgets table (5 deterministic rows from the Factory seed).';
+    }
+
     public function seed(SeedContext $context): void
     {
         $factory = $context->factory();

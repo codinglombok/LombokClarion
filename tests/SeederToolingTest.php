@@ -20,6 +20,11 @@ use LombokClarion\Persistence\SeederRunner;
 
 final class Test_SeederOne implements Seeder
 {
+    public static function description(): string
+    {
+        return 'One row into seed_one.';
+    }
+
     public function seed(SeedContext $context): void
     {
         $context->table('seed_one')->insert([
@@ -31,6 +36,11 @@ final class Test_SeederOne implements Seeder
 
 final class Test_SeederTwo implements Seeder
 {
+    public static function description(): string
+    {
+        return 'One row into seed_two.';
+    }
+
     public function seed(SeedContext $context): void
     {
         $context->table('seed_two')->insert([
@@ -43,6 +53,11 @@ final class Test_SeederTwo implements Seeder
 /** Inserts, then throws — to prove the whole thing rolls back. */
 final class Test_SeederExploding implements Seeder
 {
+    public static function description(): string
+    {
+        return 'Inserts one row into seed_one, then throws (rollback proof).';
+    }
+
     public function seed(SeedContext $context): void
     {
         $context->table('seed_one')->insert([

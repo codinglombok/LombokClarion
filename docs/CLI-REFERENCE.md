@@ -79,12 +79,19 @@ php bin/lombokclarion migrate:status --connection=reporting
 
 ## make:migration
 
-**Signature:** `make:migration ClassName [--table=NAME]`
+**Signature:** `make:migration ClassName [--table=NAME] [--target=MODULE] | [--dir=PATH --namespace=NS]`
 
 Writes a migration class file from a stub. The stub **always** authors `down()`.
 
 **Options:**
 - `--table=NAME` — Generate `createTable`/`dropTable` bodies for that table. Must be a bare identifier (lowercase, digits, underscores).
+- `--target=MODULE` — Write into a named target configured once in the
+  command's console.php wiring (`targets: ['MasterData' => ['dir' => ..., 'namespace' => ...]]`).
+  Modular apps keep migrations per module (`src/<Module>/Infrastructure/Migrations`).
+- `--dir=PATH --namespace=NS` — one-off pair override (BOTH required together:
+  a lone flag is an error, never a guess — a generated file whose declared
+  namespace disagrees with its location is the bug this pair exists to
+  prevent). Relative paths resolve from the current directory.
 
 **Constraints:**
 - Class name must match `^[A-Z][A-Za-z0-9]*$` — no separators, so the declared namespace and the file's location cannot disagree and no path escape is expressible.
@@ -98,6 +105,10 @@ the `use` line and the `::class,` line for you to paste.
 ```bash
 php bin/lombokclarion make:migration CreateInvoicesTable
 php bin/lombokclarion make:migration CreateInvoicesTable --table=invoices
+php bin/lombokclarion make:migration CreateInvoicesTable --target=MasterData
+php bin/lombokclarion make:migration CreateInvoicesTable \
+    --dir=src/MasterData/Infrastructure/Migrations \
+    --namespace='App\\MasterData\\Infrastructure\\Migrations'
 ```
 
 ---
@@ -119,6 +130,19 @@ seeder that fails halfway leaves neither rows nor a record.
 - `--only=Class` — Run just this seeder. Accepts the short class name or the FQCN. Repeatable.
 - `--force` — Re-run even if already recorded. **Requires `--only=`** (see below).
 - `--seed=N` — Integer seed for the run's `Factory` (default: configured `defaultSeed`).
+
+**`seed --help`** lists every registered seeder from the manifest with a
+one-line description of what it writes (each seeder class declares
+`description()`), plus the determinism rules — without touching a database.
+That is where to look when a table "mysteriously" contains specific rows: a
+plain `seed` is deterministic by design (`--seed=N` regenerates byte-identical
+data, default seed `1`).
+
+**Seeders with dependencies** (the canonical case: a bootstrap-admin seeder
+that needs the Argon2id hasher) take an optional factory map on the runner —
+`factories: [InitialUsersSeeder::class => [AdminFactories::class, 'initialUsersSeeder']]`
+in bootstrap/console.php wiring — instead of building services inside `seed()`
+(finding LK-B03). Without factories, `new $class()` stays the default.
 
 **Why `--force` requires `--only=`:** re-running duplicates rows unless the
 seeder is idempotent, and nothing can promise that it is. Naming the seeder
@@ -214,7 +238,7 @@ LOMBOKCLARION_PASSWORD='MySecurePassword123!' php bin/lombokclarion user:create 
 
 ## audit:security
 
-**Signature:** `audit:security [--public=METHOD:/path] [--strict]`
+**Signature:** `audit:security [--public=METHOD:/path] [--csrf-exempt=METHOD:/path] [--strict]`
 
 Validates security configuration and detects common misconfigurations:
 
@@ -226,6 +250,16 @@ Validates security configuration and detects common misconfigurations:
 **Options:**
 - `--public=METHOD:/path` — Declare a mutating route as intentionally
   unauthenticated (e.g., `--public=POST:/login`). Can be used multiple times.
+- `--csrf-exempt=METHOD:/path` — Declare a mutating route as intentionally
+  CSRF-exempt (finding LK-D09): the token-API case. A route authenticating by
+  `Authorization: Bearer` has no ambient cookie credential, so there is
+  nothing for CSRF to defend — but the ABSENCE of the middleware must still
+  be declared, so a FORGOT-middleware stays a finding. Prefer the inline
+  declaration `$router->post(...)->csrfExempt(true)` (greppable, reviewed in
+  the same diff as the route); the flag is the one-off override. The only
+  acceptable reason to write it: "this route authenticates by a non-ambient
+  credential". If the route later reads the session cookie, remove the
+  exemption — the audit finding returning is that reminder.
 - `--strict` — Treat warnings (unauthenticated mutating routes) as failures
   (exit 1). Useful for codebases that have triaged all warnings.
 
@@ -294,9 +328,71 @@ php bin/lombokclarion audit:sql app --explain    # Show context
 
 ---
 
+## serve
+
+**Signature:** `serve [--host=HOST] [--port=PORT]`
+
+Starts the development server (`php -S` behind a router script) with the
+correct docroot — the cross-platform replacement for the hand-typed
+`APP_ENV=local APP_KEY=... php -S localhost:8000 -t public` line, whose bash
+syntax fails in CMD/PowerShell (finding D4). Works identically in bash, CMD
+and PowerShell; `bin\lombokclarion.bat` is the Windows shim.
+
+**Pre-flight:** warns BEFORE binding the port when `APP_ENV`/`APP_KEY` are
+missing or placeholder (the #44 guard would refuse every HTTP request), and
+when the SQLite database file does not exist yet (`migrate` first).
+
+**DEV ONLY:** `php -S` is single-threaded and unhardened. Production is
+nginx+FPM, Docker, or serverless — see `docs/DEPLOYMENT.md`.
+
+```bash
+php bin/lombokclarion serve                # http://127.0.0.1:8080
+php bin/lombokclarion serve --port=8081    # port already in use
+php bin/lombokclarion serve --host=0.0.0.0 # expose to the LAN (careful)
+```
+
+---
+
+## doctor
+
+**Signature:** `doctor [--deep]`
+
+The first responder for "my dev server 500s". Every check names its fix
+inline; the key value is never printed. Exit 0 when nothing FAILED —
+warnings are advisory, so it is safe as a CI environment smoke test.
+
+Checks: PHP version; extensions required by the ACTIVE `DB_DRIVER`
+(`pdo_sqlite` for sqlite, `pdo_mysql` for mysql/mariadb, `pdo_pgsql` for
+pgsql — one mapping shared with boot, finding D7); Argon2id availability;
+`.env` presence; `APP_ENV`/`APP_KEY` (same verdicts as the runtime #44
+guard); database — file checks for SQLite, or TWO live probes with a
+3-second timeout for server drivers: (a) server reachable (DSN without
+dbname → "start the server / check host-port") and (b) database exists +
+credentials match (→ `CREATE DATABASE` / fix password); writable
+`storage/` + `storage/logs/`; compiled artifacts present (WARN — dev boots
+without them). `doctor` itself never needs a database: boot binds the PDO
+lazily (finding D18), so it runs — and diagnoses — with the DB fully down.
+
+**`--deep`** adds the staleness class (findings D9/D13):
+
+- **Route fingerprint** — the live route table vs
+  `storage/routes.compiled.php`. A mismatch FAILs: under compiled boot every
+  request would 500 on the stale-index guard. Fix: `optimize`.
+- **Asset freshness** — `resources/` mtimes vs `storage/assets.manifest.php`.
+  Stale is a WARN: pages are silently loading OLD hashed css/js (no error
+  anywhere; the layout also emits an `<!-- ASSET STALE -->` comment in local
+  mode, finding D13).
+
+```bash
+php bin/lombokclarion doctor          # the checklist
+php bin/lombokclarion doctor --deep   # + route fingerprint + asset freshness
+```
+
+---
+
 ## optimize
 
-**Signature:** `optimize`
+**Signature:** `optimize [--no-parity-probe]`
 
 Pre-compiles framework artifacts for production deployments, eliminating
 reflection and parsing on every request:
@@ -307,8 +403,31 @@ reflection and parsing on every request:
 - `storage/assets.manifest.php` — Asset hash manifest
 - Published assets in `public/assets/` — Hashed CSS/JS with cache-busting
 
+**Finding LK-D10 — dev/compiled boot parity.** The dev container autowires
+concrete classes; the compiled container only knows what it compiled.
+`optimize` closes that gap three ways:
+
+- `CommandBus`/`QueryBus` handler registrations are collected (from the bus
+  in the dev container, or from the bus passed explicitly to OptimizeCommand)
+  and their handler ids are added to the compile roots automatically, printed
+  as `[root] ...` lines. A bus that is not reachable is reported as
+  `[skip] ...` with the manual fix — `optimize` does not fail.
+- The compiled-boot `NotFoundException` for an existing CONCRETE class now
+  names the three real fixes (bus / extraRootIds / explicit bind) instead of
+  the interface-shaped advice.
+- A parity probe resolves every candidate id (bindings + roots + bus
+  handlers) from BOTH containers and prints mismatches as `[parity]` lines.
+  Externally-provided ids (PDO, ConnectionManager) are installed into the
+  probe container exactly as request boot does, so services depending on
+  live handles are not false positives. Report-only: exit stays 0.
+
+**Options:**
+- `--no-parity-probe` — Skip the parity probe (the probe instantiates each
+  service once on the deploy machine; factories that must not run there can
+  skip it).
+
 **Exit codes:**
-- `0` — Compilation successful
+- `0` — Compilation successful (parity mismatches are reported, not fatal)
 
 **Example:**
 ```bash
@@ -423,7 +542,13 @@ Commands respect these settings:
 | `LOMBOKCLARION_PASSWORD` | `user:create` | Plaintext password for new user |
 | `APP_ENV` | All | Affects migration behavior, config loading, debug output |
 | `APP_KEY` | Security | HMAC secret for CSRF, session tokens, encryption |
-| `DB_*` | `migrate`, `migrate:rollback` | Database connection details |
+| `DB_DRIVER` | boot, `doctor`, all DB commands | `sqlite` (default) \| `mysql` \| `mariadb` \| `pgsql` |
+| `DB_HOST` / `DB_PORT` | server drivers | Defaults `127.0.0.1`; port `3306` (mysql/mariadb) or `5432` (pgsql) |
+| `DB_DATABASE` | server drivers | Required — doctor names the `CREATE DATABASE ... CHARACTER SET utf8mb4` fix |
+| `DB_USERNAME` / `DB_PASSWORD` | server drivers | An EMPTY password is preserved (Laragon root has none) |
+| `DB_CHARSET` | mysql/mariadb | Default `utf8mb4` |
+| `DB_DSN` | server drivers | Full-DSN override (unix sockets, managed DBs) — wins over all discrete vars |
+| `DB_PATH` | sqlite | Database file location (default `storage/database.sqlite`) |
 
 See `.env.example` for all available variables.
 

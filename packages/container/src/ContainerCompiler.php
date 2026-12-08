@@ -185,8 +185,15 @@ final class ContainerCompiler
         }
 
         throw new ContainerException(sprintf(
-            'Cannot compile "%s": constructor parameter "$%s" has no class type and no default ' .
-            'value. Bind it explicitly or give it a default.',
+            'Cannot compile "%s": constructor parameter "$%s" has no class type and no default value. '
+            . 'Bind it explicitly or give it a default. '
+            . 'BUT FIRST: if this class is used as INSTANCE middleware in routes.php '
+            . '(e.g. Authorize::role(\'audit.read\'), RateLimit::perMinute(5) — a value-carrying object '
+            . 'built at boot), it must NOT be listed in OptimizeCommand\'s $extraRootIds at all: '
+            . 'instance middleware is deliberately not compiled (RouteCompiler keeps handlers and '
+            . 'middleware in the live route table), and binding its scalar is the WRONG fix — the '
+            . 'compiler would bake one boot-time value into every request. Remove it from extraRootIds; '
+            . '`optimize` now auto-skips and warns about this case.',
             $ownerClass,
             $param->getName()
         ));

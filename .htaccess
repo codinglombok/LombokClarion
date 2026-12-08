@@ -1,0 +1,17 @@
+# LombokClarion root shim for Apache docroots pointing at the PROJECT ROOT —
+# the Laragon auto-vhost shape (`http://<folder>.test/`, docroot = project
+# root). Pass one maps every request into public/; the guard keeps the second
+# rewrite pass from looping. public/.htaccess then runs the canonical
+# front-controller rewrite. PHP still sees the ORIGINAL REQUEST_URI (/login),
+# so router and CSRF behaviour are unchanged.
+#
+# With a vhost whose docroot IS public/, this file is simply never consulted.
+
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{REQUEST_URI} !^/?public/
+  RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

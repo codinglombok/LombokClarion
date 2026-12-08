@@ -107,10 +107,18 @@ packages resolve to each other as `path` repositories, so `composer install` nee
 git clone https://github.com/codinglombok/LombokClarion.git
 cd LombokClarion && composer install
 php bin/lombokclarion key:generate   # creates .env (APP_ENV=local + random APP_KEY) — REQUIRED before serving
-php bin/lombokclarion migrate && php bin/lombokclarion optimize
-php bin/lombokclarion doctor         # verifies PHP, extensions, env, DB, permissions
+php bin/lombokclarion migrate        # creates storage/database.sqlite (SQLite default; MySQL block in .env.example)
+php bin/lombokclarion seed           # optional demo data — `seed --help` lists every seeder + what it writes
+php bin/lombokclarion optimize       # compiled container/config/routes + hashed assets
+php bin/lombokclarion doctor         # verifies PHP, extensions, env, DB (probes MySQL/pgsql too), permissions
+php bin/lombokclarion serve          # dev server on http://127.0.0.1:8080 — dev only, production = nginx/FPM/Docker
 php tests/run-all.php
 ```
+
+Windows CMD/PowerShell: `bin\lombokclarion.bat` is a shim for the same CLI
+(`lombokclarion doctor` instead of `php bin\lombokclarion doctor`), and every
+bootstrap step above works without bash-only syntax — inline env vars and
+`$(...)` are NOT needed anywhere (`key:generate` + `.env` cover it).
 
 Fresh clone with no `.env`? A bare `php -S ... -t public` returns a 500 ON
 PURPOSE: unset `APP_ENV` counts as production and the security guard refuses a
@@ -120,6 +128,20 @@ missing/default `APP_KEY` (it is the HMAC secret for auth tokens and CSRF).
 `storage/logs/`; the 500 page itself now points you at `doctor`. Full setup,
 Laragon/Windows specifics (antivirus false positive, php.ini), and a
 troubleshooting table: [`docs/HOW-TO.md`](docs/HOW-TO.md).
+
+## Where is what (docs map)
+
+| You want to… | Read |
+| --- | --- |
+| Run it on day one (Laragon/Windows, Apache 404s) | `docs/DEPLOYMENT.md` → section "Laragon (Windows)" |
+| Every CLI command + flags | `docs/CLI-REFERENCE.md` |
+| Understand the architecture in one pass | `docs/ARCHITECTURE-MAP.md` (the root `architecture`-style notes are superseded by it) |
+| Why a decision was made | `docs/RELEASE-PLAYBOOK.md`, `docs/PROJECT-SUMMARY.md`, `docs/audits/` |
+| Wire a new module into the container | `bootstrap/services.php` + `docs/HOW-TO.md` |
+| Deploy (nginx/Docker/serverless, MySQL) | `docs/DEPLOYMENT.md` |
+| Consume packages via Composer/Packagist | "Installing / consuming the packages" below + `docs/PUBLISHING.md` |
+| Release process (maintainers) | `docs/RELEASE-PLAYBOOK.md` |
+| Read this repo in your language | `docs/i18n/` (Indonesian first: `docs/i18n/id/`) |
 
 ## Layout
 
@@ -166,8 +188,13 @@ bootstrap/
 
 config/config.schema.php   typed config schema
 public/index.php           HTTP entrypoint (FpmAdapter)
+public/.htaccess           Apache front controller (Laragon/Apache: D1)
+.htaccess                  root shim for Laragon auto-vhost docroots (D1)
 bin/lombokclarion           CLI entrypoint
+bin/lombokclarion.bat       CMD/PowerShell shim for the CLI (D8)
+bin/serve-router.php        dev-server router for `lombokclarion serve` (D4)
 bin/check-domain-boundary.php  Deptrac-equivalent CI check (see below)
+bin/check-case-collisions.php  case-only path collision guard (D2.1)
 tests/                      156 tests across 19 files (14 monorepo suites + 5 vendored table-sheet), custom zero-dependency harness
 ```
 
@@ -199,9 +226,10 @@ php -r "require 'tests/harness.php'; runTests('tests/ContainerTest.php');"
 ```
 php bin/lombokclarion key:generate   # first boot only: creates .env so the server can start
 php bin/lombokclarion migrate        # creates storage/database.sqlite
-php -S localhost:8080 -t public      # then curl it, or:
+php bin/lombokclarion serve          # http://127.0.0.1:8080 — same as
+                                     # php -S localhost:8080 -t public, without the traps
 php bin/lombokclarion optimize       # writes storage/services.compiled.php
-                                      # and storage/config.compiled.php
+                                     # and storage/config.compiled.php
 php bin/check-domain-boundary.php    # proves app/Domain/** stays framework-free
 ```
 
@@ -237,6 +265,15 @@ curl -X POST localhost:8080/api/widgets -d name=Lamp -d price_cents=1500
 
 ## Known, deliberate limitations (documented, not bugs)
 
+- **Domain-root installs only.** Sub-directory URLs (`http://localhost/<folder>/`)
+  cannot work: routes match the full request path and asset URLs are absolute.
+  With `APP_ENV=local` the app now DETECTS the shape and fails with the fix
+  (vhost `<folder>.test` or `lombokclarion serve`) instead of a 404 stream —
+  see `DevInstallGuard` (D3.1) and `docs/DEPLOYMENT.md`.
+- **No `.env` wiring for a DB read replica.** `ConnectionConfig` supports a
+  read split in code, but there is deliberately no `DB_READ_DSN` env var: a
+  promise the boot path never honoured was removed (D7). Wire a replica
+  explicitly in your own externals/boot.
 - **`ContainerCompiler` can't see inside closures.** A binding registered
 as `[FactoryClass::class, 'method']` is compiled as a direct static call
 (zero reflection), but if that method internally does

@@ -56,7 +56,7 @@ Treat the current 282-test state as the real 1.0.0 and release forward from here
    git push origin main --tags
    ```
 3. From here, every real change is a new SemVer tag (`v1.1.0`, `v1.1.1`, …). The
-   *staged* story of how 1.0 was built already lives in `CHANGELOG.md` and
+   *staged* story of how 1.0 was built already lives in `docs/FRAMEWORK-CHANGELOG.md` and
    the design spec (internal doc) — that is the honest place for it.
 
 Trade-off: the git graph won't re-enact stages 6→13. But nothing is faked, and
