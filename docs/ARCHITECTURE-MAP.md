@@ -214,7 +214,7 @@ src/
 ├── PluginRegistrar.php           — registers plugins with capability allow-list
 └── Exceptions/
     ├── ContainerException.php    — base container error
-    └── NotFoundException.php     — service not found
+    └── NotFoundException.php      — service not found
 ```
 
 ### 8.2 `config` — LombokClarion\Config
@@ -483,9 +483,7 @@ src/
 | File | Purpose |
 |------|---------|
 | `.github/workflows/ci.yml` | Run test suite |
-| `.github/workflows/split.yml` | Subtree split to per-package repos |
-| `.github/workflows/publish.yml` | Tag-triggered Packagist publish |
-| `.github/workflows/npm-publish.yml` | npm publish for JS assets |
+| `.github/workflows/split.yml` | Subtree split to per-package repos (tag push mirrors tags → Packagist picks up the release) |
 | `.github/workflows/codeql.yml` | CodeQL security scanning |
 | `.github/workflows/ossar.yml` | OSSAR security analysis |
 | `Dockerfile` | PHP 8.3 + extensions |
@@ -493,6 +491,10 @@ src/
 | `deploy/nginx.conf` | Nginx configuration |
 | `deploy/db-roles.sql` | Postgres least-privilege roles |
 | `deploy/lombokclarion-worker.service` | systemd worker service |
+
+> npm publishing was removed on 2026-12-10 (playbook §4): a PHP framework ships
+> via Packagist, not npm. The npm/Maven/NuGet/RubyGems GitHub Packages wrappers
+> are gone with it.
 
 ---
 
