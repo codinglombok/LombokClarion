@@ -102,7 +102,7 @@ Structure: **Composer monorepo, 15 packages** + an end-to-end example app
 - [x] `LICENSE` (MIT) · `package.json` (validated; npm is only used to refresh vendored assets via `npm run assets:update` — the runtime stays zero-dependency)
 - [x] `docs/FRAMEWORK-CHANGELOG.md` (7-stage history) · `CONTRIBUTING.md` (constitution rules + quality-gate workflow) · `SECURITY.md` (private reporting; audit false-negatives are security bugs) · `CODE_OF_CONDUCT.md` · `SUPPORT.md`
 - [x] `.editorconfig` · `.gitattributes` (LF, min.* no-diff, export-ignore tests/docs)
-- [x] `.github/`: ISSUE_TEMPLATE (bug + feature), PULL_REQUEST_TEMPLATE, dependabot.yml (validated), workflows: `ci.yml`, `npm-publish.yml` (publish on Release with provenance), `pages.yml` (auto-build docs site — all three YAML-validated)
+- [x] `.github/`: ISSUE_TEMPLATE (bug + feature), PULL_REQUEST_TEMPLATE, dependabot.yml (validated), workflows: `ci.yml`, `split.yml` (tag-aware subtree mirrors → Packagist), `pages.yml` (auto-build docs site — YAML-validated; the npm publishing workflows were removed 2026-12-10: PHP ships via Packagist, see `docs/RELEASE-PLAYBOOK.md` §4)
 
 ## Deployment file completeness
 - [x] `Dockerfile` — stages `base` (FPM+opcache, runs `optimize` at build), `worker`, `cloudrun` (single-container HTTP)
@@ -187,7 +187,8 @@ overall design is documented internally. Distribution is decided and
 wired: the monorepo at `codinglombok/LombokClarion` is canonical, and each
 package is mirrored read-only to `codinglombok/<pkg>` for Packagist under the
 `lombokclarion/*` vendor — see `docs/PUBLISHING.md`, `bin/split-package.sh`, and
-`.github/workflows/split.yml`.
+`.github/workflows/split.yml`. npm publishing is retired (2026-12-10): a PHP
+framework releases via Packagist, not npm — see `docs/RELEASE-PLAYBOOK.md` §4.
 
 ## Quick usage
 

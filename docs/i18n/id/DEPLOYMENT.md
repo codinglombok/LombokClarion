@@ -9,7 +9,7 @@ Berkas pendukung yang sudah ada di repo:
 `Dockerfile` (multi-stage: `base` FPM + `worker` + `cloudrun`) ·
 `docker-compose.yml` (app + nginx + worker + Postgres) · `deploy/nginx.conf` ·
 `deploy/lombokclarion-worker.service` · `.github/workflows/ci.yml` ·
-`.github/workflows/npm-publish.yml` · `.github/workflows/pages.yml` ·
+`.github/workflows/pages.yml` ·
 `.dockerignore` · `.env.example`.
 
 **Prinsip lintas-target (dari spesifikasi §5–§8):**
@@ -113,8 +113,11 @@ CI (`.github/workflows/ci.yml`) otomatis menjalankan test suite penuh, cek
 domain-boundary, `optimize`, `audit:security`, dan `audit:sql --explain` —
 tepat seperti quality gate lokal. ColdStartTest bagian dari suite, jadi
 regresi cold-start gagalkan CI (§5). Ada juga job CI Windows (temuan D12).
-**npm publish**: tambahkan secret `NPM_TOKEN`; publikasi terpicu GitHub Release
-(quality gate dulu, versi sinkron dengan tag, `--provenance`).
+**Rilis (PHP)**: tidak perlu secret registry di sini. Push tag `v*` menjalankan
+`.github/workflows/split.yml`, yang me-mirror setiap package (dan tag-nya) ke
+repo read-only `codinglombok/<pkg>`; Packagist mengambil versi dari sana
+(langkah setup: `docs/RELEASE-PLAYBOOK.md` §3). Publikasi npm dihapus pada
+2026-12-10 — ini framework PHP, bukan paket npm.
 **GitHub Pages**: Settings → Pages → Source = "GitHub Actions"; setiap push
 yang menyentuh `docs/**` atau `README.md` membangun ulang dan men-deploy situs
 dokumen statis.

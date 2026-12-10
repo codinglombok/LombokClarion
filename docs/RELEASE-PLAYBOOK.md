@@ -162,9 +162,18 @@ badges resolve — they do **not** 404. Two things to note:
   the `lombokclarion` npm entry and its two README badges, and keep only
   `lombokcss` / `lombok-charts` (which are genuinely JS/CSS and belong on npm).
 
-To (re)publish the asset bundle, narrow `package.json` `files` to `resources/` +
-`LICENSE` + `README.md`, then `npm publish --access public` (after `npm login`);
-`.github/workflows/npm-publish.yml` can automate it on a tag.
+**Decision (2026-12-10): npm publishing is retired.** The automation is gone —
+`.github/workflows/npm-publish.yml` and the manual fallback
+`.github/workflows/publish.yml` are deleted, together with
+`.github/workflows/publish-packages.yml` (the npm / Maven / NuGet / RubyGems
+wrappers on GitHub Packages). LombokClarion is PHP: its release channel is
+**Packagist via `split.yml`** (§3), and `package.json` stays exactly what §4 above
+says it is — a dev-tooling manifest that refreshes vendored assets. If the
+framework is ever ported to another language (Rust, Go, …), add that ecosystem's
+registry workflow at that point — and not before. Optional housekeeping on
+npmjs.org: `npm deprecate lombokclarion` the existing 1.0.0 entry (the
+asset-tooling manifest, license MIT there) so nobody installs it expecting the
+framework.
 
 Badge markdown for all three projects — accurate, grouped, copy-paste — lives in
 `docs/BADGES.md`.
@@ -200,7 +209,8 @@ because the license of a published version is fixed for that version.
 - [ ] Seed the splits (workflow or `bin/split-package.sh`); set each mirror's
       default branch to `main`.
 - [ ] Submit all 18 mirror URLs to Packagist; enable the auto-update webhook.
-- [ ] Decide npm: remove the two badges, or narrow `package.json` and publish the
-      asset bundle (§4).
+- [x] Decide npm (2026-12-10): `package.json` stays dev-tooling only; the npm
+      publish workflows are removed (§4). Release channel = Packagist via
+      `split.yml`.
 - [ ] Tag `v1.0.0` on the monorepo; confirm it reaches every mirror + Packagist.
 - [ ] `composer require lombokclarion/http` in a scratch project to prove it.
