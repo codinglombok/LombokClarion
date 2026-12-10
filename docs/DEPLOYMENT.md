@@ -4,7 +4,7 @@ Supporting files already in the repo:
 `Dockerfile` (multi-stage: `base` FPM + `worker` + `cloudrun` targets) ·
 `docker-compose.yml` (app + nginx + worker + Postgres) · `deploy/nginx.conf` ·
 `deploy/lombokclarion-worker.service` · `.github/workflows/ci.yml` ·
-`.github/workflows/npm-publish.yml` · `.github/workflows/pages.yml` ·
+`.github/workflows/pages.yml` ·
 `.dockerignore` · `.env.example`.
 
 **Cross-target principles (from spec §5–§8):**
@@ -138,8 +138,11 @@ CI (`.github/workflows/ci.yml`) automatically runs the full test suite, the
 domain-boundary check, `optimize`, `audit:security`, and `audit:sql --explain` —
 exactly the local quality gates. ColdStartTest is part of the suite, so a
 cold-start regression fails CI (§5).
-**npm publish**: add the `NPM_TOKEN` secret; publishing triggers on GitHub Release
-(quality gate first, version synced from the tag, `--provenance`).
+**Releasing (PHP)**: no registry secret is needed here. Pushing a `v*` tag runs
+`.github/workflows/split.yml`, which mirrors every package (and the tag) to the
+read-only `codinglombok/<pkg>` repos; Packagist picks the versions up from there
+(setup steps: `docs/RELEASE-PLAYBOOK.md` §3). npm publishing was removed on
+2026-12-10 — this is a PHP framework, not an npm package.
 **GitHub Pages**: Settings → Pages → Source = "GitHub Actions"; every push touching
 `docs/**` or `README.md` rebuilds and deploys the static docs site.
 
