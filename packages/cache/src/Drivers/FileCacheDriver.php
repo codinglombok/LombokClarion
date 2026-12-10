@@ -131,7 +131,10 @@ final class FileCacheDriver implements Cache
     private function path(string $key): string
     {
         // Two-level directory hash to avoid single-directory inode pressure
-        $hash = sha1($key);
+        // sha256, not sha1 (SonarCloud S4790): cache keys are derived from
+        // user-supplied strings and the hash names on-disk paths.
+        // NOTE: invalidates previously written cache files (path changes).
+        $hash = hash('sha256', $key);
 
         return $this->directory . '/' . $hash[0] . $hash[1] . '/' . $hash . '.cache';
     }

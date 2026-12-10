@@ -114,7 +114,10 @@ final class ViewEngine
             mkdir($this->cachePath, 0775, true);
         }
 
-        $cachedPath = $this->cachePath . '/' . md5($name) . '.php';
+        // sha256, not md5 (SonarCloud S4790): compiled view names come from
+        // user-facing view identifiers. Stale compiled files regenerate
+        // automatically via the filemtime() freshness check.
+        $cachedPath = $this->cachePath . '/' . hash('sha256', $name) . '.php';
 
         if (!is_file($cachedPath) || filemtime($sourcePath) > filemtime($cachedPath)) {
             $compiled = $this->compiler->compile(file_get_contents($sourcePath));

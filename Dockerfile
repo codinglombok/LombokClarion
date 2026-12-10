@@ -12,7 +12,19 @@ RUN { \
  } > /usr/local/etc/php/conf.d/opcache.ini
 
 WORKDIR /var/www/app
-COPY . .
+# Explicit allow-list (SonarCloud S6470): docs/, examples/, tests/, deploy/,
+# .github/ and JS dev-tooling never enter the image.
+COPY app/ app/
+COPY autoload.php autoload.php
+COPY bin/ bin/
+COPY bootstrap/ bootstrap/
+COPY composer.json composer.json
+COPY composer.lock composer.lock
+COPY config/ config/
+COPY packages/ packages/
+COPY public/ public/
+COPY resources/ resources/
+COPY storage/ storage/
 # In a Packagist-connected build, replace the autoload shim:
 #   RUN composer install --no-dev --optimize-autoloader
 # Build step: compile container+config+assets BEFORE the image ships (§5).
