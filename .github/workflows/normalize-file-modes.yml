@@ -1,0 +1,78 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# LombokClarion — Normalize file modes
+#
+# One-off maintenance tool, safe to keep.
+#
+# WHY THIS EXISTS
+# Commits created through the GitHub API (the release-train graft 8de4856 and
+# its squash siblings, merged via PR #40) wrote every blob as mode 100755,
+# turning ~555 tracked files (PHP sources, docs, workflows) into "executable".
+# The authored history (b9da6dd and everything before it) used 100644 for
+# everything. This workflow restores the 644 default on the branch it runs on,
+# so the fix travels through the normal PR path instead of a force-push.
+#
+# WHEN IT RUNS
+# - push to fix/** — repairs the branch tree (a merge from main re-imports
+#   main's mode-only 644→755 changes; this re-applies 644 before the PR
+#   merges, so the merge then carries 644 into main).
+# - push to main — standing guard: no-op while everything is 644, self-heals
+#   if an API-created commit ever re-marks files executable.
+# - workflow_dispatch — manual rerun at any time.
+#
+# SAFETY
+# - It is a no-op when every file is already 644 (guard exits before commit).
+# - Its own commit message carries [skip ci], so it cannot loop.
+# - concurrency group serializes runs per ref.
+# ──────────────────────────────────────────────────────────────────────────────
+name: Normalize file modes
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'fix/**'
+      - 'main'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: normalize-modes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  normalize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (with push credentials)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - name: Restore the 100644 default on every tracked file
+        run: |
+          git config user.name  "lombokclarion-bot"
+          git config user.email "bot@lombokclarion.dev"
+
+          # The authored repo state: no tracked file is executable.
+          # Scripts are invoked via `bash bin/x.sh` / `php bin/x.php`,
+          # exactly as the docs and CI do it.
+          git ls-files -z | xargs -0 chmod 644
+
+          if git diff --quiet; then
+            echo "All tracked files already 644 — nothing to do."
+            exit 0
+          fi
+
+          echo "Mode changes to commit (first 30):"
+          git diff --summary | head -30
+
+          git commit -a -m "[skip ci] Normalize file modes: restore the 644 default
+
+          GitHub-API-created commits (release-train graft 8de4856, merged via
+          PR #40) wrote every blob as mode 100755, marking ~555 files as
+          executable. The authored history (b9da6dd and earlier) used 100644
+          for everything; this restores that state."
+
+          git push
+          echo "Pushed normalization commit."
