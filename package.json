@@ -1,6 +1,7 @@
 {
   "name": "lombokclarion",
   "version": "1.0.0",
+  "private": true,
   "description": "Frontend asset tooling for LombokClarion (PHP framework). CSS/JS are vendored under resources/ and content-hashed by `php bin/lombokclarion optimize` — npm is only used to refresh the vendored dist files.",
   "license": "Apache-2.0",
   "repository": {
@@ -23,16 +24,6 @@
     "format:fix": "prettier --write .",
     "assets:update:qrcode": "esbuild node_modules/lombokqrcode/dist/index.mjs --bundle --format=iife --global-name=LombokQRCode --minify --outfile=resources/lombokqrcode/lombokqrcode.umd.min.js"
   },
-  "files": [
-    "resources/",
-    "bin/",
-    "packages/",
-    "bootstrap/",
-    "public/index.php",
-    "autoload.php",
-    "LICENSE",
-    "README.md"
-  ],
   "keywords": [
     "php",
     "framework",

@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased — Packagist-only release pipeline (2026-12-10)
+
+LombokClarion is a PHP framework, so its only release registry is
+**Packagist** (via the `split.yml` subtree mirrors). The npm / GitHub
+Packages publishing automation is retired — decision recorded in
+`docs/RELEASE-PLAYBOOK.md` §4/§6, now implemented in the workflows:
+
+- **Removed `.github/workflows/npm-publish.yml`** — published the repo's
+  dev-tooling manifest to npmjs.org on Release published (required an
+  `NPM_TOKEN` that was never configured). `package.json` is asset-refresh
+  tooling, not an npm distribution of the framework — its own description
+  says "npm is only used to refresh the vendored dist files".
+- **Removed `.github/workflows/publish.yml`** — the manual npm-publish
+  fallback for the same wrong target.
+- **Removed `.github/workflows/publish-packages.yml`** — pushed the
+  framework to 5 GitHub Packages registries on every `v*` tag (npm GPR,
+  ghcr.io, Maven webjar, NuGet, RubyGems). None of these is a PHP
+  distribution channel, and Docker deployments build/push per target
+  straight from the Dockerfile (`docs/DEPLOYMENT.md` §3–§5) — no prebuilt
+  registry image needed.
+- **`package.json` hardened** — `"private": true` makes `npm publish`
+  structurally impossible (the framework's own "safe by construction"
+  rule applied to its release tooling); the publish-only `"files"`
+  manifest is gone. Dev tooling (esbuild/prettier/assets:update) unchanged.
+- **Release per tag is now one path** — push `vX.Y.Z` after green CI →
+  `split.yml` mirrors all 30 package subtrees and the tag to the read-only
+  `codinglombok/<pkg>` repos → Packagist serves `lombokclarion/*` in
+  lockstep. One-time prerequisites: `SPLIT_TOKEN` secret, the 30 mirror
+  repos, Packagist registration + auto-update webhook (`RELEASE-PLAYBOOK`
+  §3). `NPM_TOKEN` is no longer needed anywhere. If the framework is ever
+  ported to Rust or another language, that ecosystem's registry workflow
+  gets added then — not before.
+- **Docs aligned** — RELEASE-PLAYBOOK §4/§6, ARCHITECTURE-MAP §10 (also
+  fixed the wrong "publish.yml = Tag-triggered Packagist publish" row),
+  PROJECT-SUMMARY, DEPLOYMENT.md EN + ID. This branch's redundant
+  `SchemaBuilder::dropTable()` change was dropped — the identical fix
+  landed on main via 52fc93d (v2.6.1).
+
+Note: the executable bit (git mode `100755`) present on most
+non-executable files traces to the original bulk upload of the repo, not
+to any of these changes — see the PR description for the one-command
+reset.
+
 ## Unreleased — Onboarding & Windows hardening (2026-11-28)
 
 Filed after a real fresh-clone failure report (Laragon / Windows / PHP 8.3.30:
@@ -152,8 +195,8 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
 - **PHPStan level 0 → 5 + publishing** — worked off the parked static-analysis
   backlog (ConfigCompiler match default, a ViewCompiler `@extends` docblock parse
   error, a variadic `@param`, a redundant loop condition, `self::` on a private
-  method, a write-only property) and set `treatPhpDocTypesAsCertain: false` so the
-  framework's deliberate boundary guards aren't read as dead; three stub/inference
+  method, a write-only property) and set `treatPhpDocTypesAsCertain: false` so
+  the framework's deliberate boundary guards aren't read as dead; three stub/inference
   limitations carry sited `@phpstan-ignore` reasons, not blanket suppression. CI
   inherits level 5 (it runs `analyse -c phpstan.neon` with no `--level`). Resolved
   the parked monorepo-vs-split decision (docs/PUBLISHING.md): monorepo canonical,
