@@ -4,4 +4,3 @@ docs
 storage/*.sqlite
 storage/*.compiled.php
 storage/views
-public/assets
