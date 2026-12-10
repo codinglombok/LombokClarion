@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: ['docs/**', 'README.md', '.github/workflows/pages.yml']
   workflow_dispatch: {}
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { contents: read }
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   build:
@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build static site from Markdown docs
         run: |
-          pip install markdown --quiet
+          pip install --only-binary :all: 'markdown==3.11.4' --quiet # pinned + wheels-only (SonarCloud S8541/S8544)
           python3 - << 'PYEOF'
           import markdown, pathlib, html
           out = pathlib.Path('_site'); out.mkdir(exist_ok=True)
@@ -40,6 +40,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

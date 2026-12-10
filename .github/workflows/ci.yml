@@ -29,7 +29,7 @@ jobs:
       - name: Case-collision guard (Windows/macOS portability)
         run: php bin/check-case-collisions.php
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php-version }}
           # sodium → PASSWORD_ARGON2ID (Argon2idPasswordHasher gagal-closed tanpa
@@ -93,7 +93,7 @@ jobs:
       - name: Case-collision guard (Windows/macOS portability)
         run: php bin/check-case-collisions.php
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           extensions: pdo_sqlite, sqlite3, openssl, mbstring, fileinfo, tokenizer, dom, json, sodium

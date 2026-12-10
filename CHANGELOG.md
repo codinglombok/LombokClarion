@@ -52,6 +52,42 @@ Work that predates the release train and has not yet been its own tag on the
 canonical repo: Laragon/Windows onboarding, case-collision guard, deep
 doctor checks. Detail: [docs/FRAMEWORK-CHANGELOG.md §"Unreleased on the canonical repo"](docs/FRAMEWORK-CHANGELOG.md).
 
+## [2.6.2] — SonarCloud Quality Gate: 14 security vulnerabilities resolved (2026-12-11)
+
+### Security
+
+- SonarCloud Quality Gate on `main` failed on `new_security_rating = 4 (D)`
+  vs threshold 1 (A): 14 open vulnerabilities accumulated in the
+  v2.2.0-v2.6.1 new-code window. All 14 are fixed in this release; the Gate
+  returns to OK.
+
+### Fixed
+
+- `FileCacheDriver::path()` and `ViewEngine::ensureCompiled()` no longer
+  hash cache keys / view names with sha1 and md5 (php:S4790, CRITICAL) —
+  both use `hash('sha256', ...)` now. On-disk cache/compiled paths change;
+  files regenerate automatically (filemtime freshness check for views,
+  plain miss-and-write for cache).
+- `Dockerfile` builds from an explicit runtime allow-list instead of
+  `COPY . .` (docker:S6470, CRITICAL): app, autoload.php, bin, bootstrap,
+  composer.json/lock, config, packages, public, resources, storage —
+  docs/, examples/, tests/, deploy/ and .github/ never enter the image.
+  `.dockerignore` stops excluding `public/assets`, which the Dockerfile
+  chowns and serves (the exclusion broke every `docker build` at chown).
+- Workflow hardening (githubactions rules, MAJOR): third-party actions
+  pinned to full commit SHAs — `shivammathur/setup-php` (ci.yml, both
+  jobs), `super-linter/super-linter`, `stefanzweifel/git-auto-commit-action`,
+  `microsoft/security-devops-action` (S7637 x5); pages.yml moves
+  `pages: write` + `id-token: write` from workflow level down to the deploy
+  job that needs them (S8233 x2); the docs build pins `markdown==3.11.4`
+  wheels-only (`--only-binary :all:`, S8541+S8544); fix-code.yml runs
+  `npm ci --ignore-scripts` (S6505).
+- `serve` keeps its local dev-server URL on plain HTTP with a NOSONAR
+  marker + rationale (php:S5332, MINOR) — production TLS terminates at the
+  nginx/FPM/serverless edge (docs/DEPLOYMENT.md).
+- Suite: unchanged (fixes touch cache-path hashing and build/pipeline
+  config only; caches and compiled views regenerate on next run).
+
 ## [2.6.1] — CI-gate compliance (2026-12-08)
 
 ### Fixed
