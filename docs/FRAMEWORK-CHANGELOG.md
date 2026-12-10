@@ -1,6 +1,234 @@
 # Changelog
 
-## Unreleased — project ERP feedback response (2026-12-02, round 2; round-3 addendum 2026-12-04)
+<!--
+Release-train map — the rename below is the tag-cut step of
+docs/RELEASE-PLAYBOOK.md: "Unreleased" sections became the shipped tag
+sections when the release train v2.2.0 … v2.6.0 was cut (2026-12-08).
+
+| Tag | Local build | Date | Suite (tests/assertions) | Contents |
+|---|---|---|---|---|
+| v2.6.1 | — | 2026-12-08 | 684 / 2159 | CI-gate compliance: dropTable → TrustedDdl::mark, windows job key:generate |
+| v2.6.0 | LombokClarion-fixed-r4.6-2026-12-07 | 2026-12-07 | 684 / 2159 | Round 8 — LK-D14 |
+| v2.5.1 | LombokClarion-fixed-r4.5-2026-12-07 | 2026-12-07 | 677 / 2129 | Round 7 — LK-D13 (docs-only) |
+| v2.5.0 | LombokClarion-fixed-r4.4-2026-12-07 | 2026-12-07 | 677 / 2129 | Round 6 — LK-D12 |
+| v2.4.0 | LombokClarion-fixed-r4.3-2026-12-07 | 2026-12-07 | 671 / 2107 | Round 5 — LK-D11 |
+| v2.3.0 | LombokClarion-fixed-r4.2-sync-2026-12-06 | 2026-12-06 | 663 / 2076 | vendor sync (LombokCSS 0.1.14, LombokCharts 0.1.10, TableSheet PHP 1.0.2) |
+| v2.2.1 | LombokClarion-fixed-r4.1-2026-12-06 | 2026-12-06 | 649 / 2012 | adoption verification — doctor mirrors boot .env load |
+| v2.2.0 | lkfixes-r4 (2026-12-04) | 2026-12-04 | 562 / 1824 | rounds 1–4: DX audit D1–D18 + LK-B01…B05 + LK-D01…D10 |
+| (pre-train) | dxfixes / lkfixes / lkfixes-r3 | 2026-12-02 → 04 | 515 / 550 / 555 | absorbed into v2.2.0 |
+| v1.0.0 · v2.0.0 · v2.1.0 | canonical repo main @ 3aa9405 | ≤ 2026-11-28 | see sections below | historical line |
+-->
+
+
+## v2.6.1 — CI-gate compliance: dropTable through TrustedDdl::mark, windows doctor gets its .env (2026-12-08)
+
+Bugfix-only patch (no API change, no behavior change) that closes the two
+gaps the release-train CI verification surfaced when the train was finally
+run against a clean checkout:
+
+- **`SchemaBuilder::dropTable()` now assembles its statement through the
+  same two seams as `createTable()`/`addColumn()`** — identifier validated
+  (`Identifier::validate`), SQL built with `sprintf`, passed through
+  `TrustedDdl::mark()` (`DROP` is in the verb list, the SQL is handed back
+  unchanged). The previous bare-concatenation form was behavior-identical
+  and equally injection-safe, but it violated the file's own audit
+  convention — so the framework's own CI gate
+  (`audit:sql packages --explain --exclude=packages/persistence/src/QueryBuilder.php`)
+  reported `SchemaBuilder.php: "SQL query/prepare built via string
+  concatenation with variable"` and stayed red on every build since round 1
+  (verified across r4.1…r4.6 trees: the same 1 finding in all of them; the
+  offline verifications had run `audit:sql` on `app` only). Locked by the
+  gate itself plus the existing `dropTable` tests (SQL byte-identical).
+- **The windows CI job runs `key:generate` before the `doctor` smoke.** A
+  fresh checkout has NO `.env` — and `doctor` (correctly, per finding #44)
+  treats unset `APP_ENV` as production and fails on a missing/weak
+  `APP_KEY`. The step therefore could never pass on a bare runner; it now
+  mirrors the documented first-boot flow (README: `key:generate` REQUIRED
+  before serving) and `doctor`'s exit 0 regains its meaning — "a coherent
+  local environment", not "an environment that can never exist".
+- Suite: 684 tests / 2159 assertions, green (no test changes); both
+  `audit:sql` scopes now report no issues.
+
+## v2.6.0 — Round 8: LK-D14 controller invocation contract + Request member access (2026-12-07)
+
+
+- **`Kernel::dispatch` enforces the invocation contract with the fix spelled
+  out.** Controllers are always invoked with exactly one argument — the
+  Request; route placeholders arrive via `$request->attribute('<name>')`. A
+  controller written against other frameworks' convention
+  (`store(Request $request, string $template)`) used to die at HTTP as a raw
+  PHP `ArgumentCountError` ("Too few arguments … 1 passed … exactly 2
+  expected") naming neither the contract nor the remedy — and the ERP's unit
+  tests stayed green because they call the handler directly, so only
+  production-style HTTP surfaced it. `dispatch()` now reflects the controller
+  method once per dispatch (cheap; the failure path was a 500 anyway) and
+  throws `RuntimeException` naming the method, the required-beyond-Request
+  parameters, the exact per-param call (`$template →
+  $request->attribute('template')`), the matched route (`POST
+  /api/v1/imports/{template}` — placeholders ARE the attribute keys), and the
+  HOW-TO section. Variadic and defaulted parameters are satisfied by the
+  single-argument call and never flagged; a non-Request first parameter
+  (`store(string $template)`) is flagged too; a missing method keeps the
+  native "undefined method" Error verbatim. Locked by
+  `tests/LkFeedbackD14Test.php`.
+- **`Request::__get` disarms the property-access footgun in two parts.** The
+  Request API is methods (`header()`, `ip()`, `input()`, `attribute()`);
+  members are `readonly` (`$attributes` is private). ERP Fase 7 hit
+  `$request->ip` — a PHP "Undefined property" WARNING that, with
+  display_errors=On, prints INTO the response body before the JSON (verified
+  by execution: the warning text lands mid-stream, shipping a corrupt "200"
+  that fails visibly rather than loudly). Now: `ip` works as a compat shim
+  returning exactly what `ip()` returns (no deprecation is emitted because
+  this class of environment prints deprecations into the body too; the
+  canonical form stays the method), and any OTHER unknown property throws a
+  `LogicException` naming the real methods (`$attributes → attribute('key')`,
+  `$post → input('key')`) — rendered as a 500 by the ErrorHandler, never a
+  contaminated 200. Public readonly members stay directly accessible.
+- **`docs/HOW-TO.md` gains "§3c Controller & route params"** — the
+  `($request)`-only contract, `attribute()` as the way to read route params,
+  the placeholder table (`{id}`/`{id:string}` = one segment any string;
+  `{id:int}` = digits, narrows to 404 and CASTS to int; the vocabulary is
+  deliberately tiny — uuid/slug/dates are input validation, not URL
+  patterns), the verbatim guard message, the `ip()` method contract
+  (deliberately NOT proxy-aware — `X-Forwarded-For` is client-forged, worse
+  than null for audit columns), the shim/exception behavior, and the
+  display_errors note (production keeps it Off; the framework never touches
+  runtime ini).
+- Suite: 684 tests / 2159 assertions green (677+7 new, LkFeedbackD14Test).
+
+## v2.5.1 — Round 7: LK-D13 template grammar, docs-only (2026-12-07)
+
+
+- **`docs/HOW-TO.md` gains "§3b Template syntax — grammar view"** — the first
+  real documentation of the template grammar, which until now lived only in
+  the `ViewCompiler` docblock. ERP Fase 6 hit exactly the two traps the
+  missing docs allowed: a `@php … @endphp` block written Blade-style (the
+  compiler has no `@php` — unknown `@` tokens pass through as LITERAL TEXT,
+  so the code never executed and appeared verbatim in the page), and a `~`
+  concat inside `{{ }}` (Blade habit; `~` is not a PHP operator here — hard
+  `ParseError`). The new section documents, every claim verified by
+  execution on this build: the two echo forms (`{{ }}` ALWAYS escapes with
+  `htmlspecialchars(..., ENT_QUOTES, 'UTF-8', null → ''; `{!! !!}` is raw and
+  flagged by `audit:sql` unless the expression contains `Safe::mark(` — scan
+  runs BY DEFAULT, the `--xss` flag is compatibility); the complete directive
+  list with the parenthesised-argument requirement and the exact
+  `ViewException: Unbalanced parentheses` failure; `.` as THE concat
+  operator; the no-`@php` rationale (any `@word` can be legitimate text —
+  email, CSS `@media` — so the compiler cannot guess; pass-through is the
+  loud failure mode); the "heavy data in controller, thin template" pattern
+  with the repo's own `resources/views/dashboard.lc.php` chart-JSON example;
+  and two raw-output rules that surprised even a careful app team — raw
+  echoes MUST use the fully-qualified `\LombokClarion\View\Safe::mark()`
+  (compiled views have no namespace; a bare `Safe::` fails with
+  `Error: Class "Safe" not found`), and `Safe::mark()` is a REVIEW MARKER,
+  not a filter (it sanitizes nothing — the marked value must already be safe).
+- **Deliberately NOT changed:** the compiler still does not error on unknown
+  `@` directives. LK-D13 is a docs finding; adding unknown-directive
+  detection would false-positive on legitimate `@word` text (email addresses,
+  CSS `@media` inside templates) and is a feature decision, not a doc fix.
+- No framework code changed; suite unchanged at 677 tests / 2129 assertions.
+
+## v2.5.0 — Round 6: LK-D12 sanctioned data migrations (2026-12-07)
+
+
+- **`SchemaBuilder::statement(string $sql, array $bindings = []): int` — the
+  DML sibling of `execTrustedDdl()`.** ERP Fase 5's TD-27 need (re-add
+  `period_id NOT NULL + FK`) has no `ALTER COLUMN SET NOT NULL` on SQLite —
+  the idiomatic path is a table rebuild (`CREATE new` → backfill
+  `INSERT INTO new SELECT …` → `DROP old` → `RENAME`), and the backfill line
+  is exactly what `execTrustedDdl()` must reject (it carries values, so it
+  cannot pass a DDL-only hatch) while `SchemaBuilder` hid its PDO entirely.
+  The fix gives data migrations a sanctioned door with the same rules as the
+  DDL door: every dynamic value is a bound placeholder, nothing user-supplied
+  enters the statement, migration code is trusted — and because binding IS
+  the safe path, the call site passes `audit:sql` / NoRawSqlValuesRule without
+  any marker. Returns the affected row count so a backfill can assert its own
+  progress. Static literals in migration SQL (`WHERE direction = 'IN'`) stay
+  fine — reviewed code, not runtime data.
+- **`MigrateCommand` and `SeedCommand` carry the LK-B03 factories map.** The
+  runner-level `factories` parameter existed since round 2, but BOTH commands
+  hardwired `new $class()` — the feature was unreachable from the CLI, so a
+  migration with a constructor dependency (a PDO for a backfill, a hasher, a
+  clock) simply could not run outside tests. Both commands now take an
+  optional `factories` map (array-callable, wired in bootstrap/console.php
+  next to the manifest) and pass it through per connection; the manifest
+  itself stays a plain ordered class-string list (its job is ORDER, not
+  wiring — an assoc manifest shape would be implicit-convention territory).
+  Non-breaking: without factories, `new $class()` remains the default.
+- **`TrustedDdl::mark()` rejection message now points at the new door** —
+  "For a DATA migration from migration code (INSERT/UPDATE/DELETE backfill),
+  use SchemaBuilder::statement($sql, $bindings) — placeholders required, no
+  marker needed." ERP quoted the old message verbatim as the dead end that
+  started the finding; the message now ends the dead end.
+- **Locking tests (`tests/LkFeedbackD12Test.php`, 6 tests):** statement()
+  INSERT/UPDATE/DELETE with mixed-name bindings incl. quotes inside values;
+  execTrustedDdl() still rejects DML with the new pointer AND the row count
+  proves nothing was laundered through it; the full SQLite rebuild migration
+  (CREATE → backfill → DROP → RENAME, transactional, idempotent re-run,
+  post-rebuild NOT NULL enforced) runs through MigrationRunner; MigrateCommand
+  runs a PDO-dependent migration from the CLI via factories (effect verified
+  on the connection, second run reports "Nothing to migrate"); MigrateCommand
+  without factories still runs no-arg migrations; SeedCommand factories parity.
+
+## v2.4.0 — Round 5: LK-D11 QueryBuilder alias FROM / selectAs / aliased joins (2026-12-07)
+
+
+- **`QueryBuilder` gains join-projection aliases: `FROM … AS` and `col AS result`.**
+  ERP's Fase 3 read projections (`worker_attendance wa JOIN workers w …` with
+  display labels) hit two walls: the identifier validator rejected
+  `'worker_attendance wa'` as a TABLE name — correct in itself, but there was
+  no entry point for a FROM alias — and `select('wa.id AS id')` quoted the
+  whole string as ONE identifier (`"wa"."id AS id"`), while unaliased join
+  columns collapsed in `PDO::FETCH_ASSOC` (every table's `id` kept only the
+  last). The fix gives both concepts explicit slots instead of loosening the
+  validator: `new QueryBuilder($pdo, 'worker_attendance', alias: 'wa')` (the
+  alias is validated like any identifier and only affects the SELECT FROM —
+  insert/update/delete keep the bare table name), `selectAs(['wa.id' => 'id',
+  'w.full_name' => 'worker_name'])` (keys go through the same qualifyColumn()
+  path; values must be plain identifiers, validated + quoted), and
+  `join()/leftJoin(..., alias: 'w')` renders `JOIN "workers" AS "w"`. The
+  free-space attempts that were wrong before are STILL wrong now —
+  `'worker_attendance wa'` as a table, `'wa wa'`/'"w"'/'bad alias' as an alias,
+  and `selectAs([])` all throw `QueryException`. ERP's exact Fase-3 projection
+  (4 tables, 3 aliased joins, LEFT JOIN school, distinct result keys) is pinned
+  end-to-end on real SQLite in `tests/LkFeedbackD11Test.php` — 8 tests, incl.
+  the MySQL-grammar variant and the update-with-alias-stays-bare-table case.
+  Drop-in verified: with only `QueryBuilder.php` copied into the ERP's vendored
+  `packages/`, the ERP v0.4.0 suite stays 104 tests / 371 assertions green, so
+  TD-30 (three repository methods on raw PDO prepared) can move back onto the
+  builder. Framework suite: 663 → 671 tests / 2076 → 2107 assertions, 0
+  failures; gates on a fresh smoke copy: `doctor` all checks passed, parity
+  probe 32 ids / 0 mismatches, `audit:sql` and `audit:security` no issues.
+
+## v2.2.1 — Adoption verification: doctor mirrors the boot .env load (2026-12-06)
+
+
+- **`doctor` now mirrors the boot's `.env` load for the root it diagnoses.**
+  `DoctorCommand` judged APP_ENV / APP_KEY / DB_* from the PROCESS environment
+  only — but the #44 guard it claims to mirror always runs AFTER
+  `autoload.php` has loaded the project `.env` (bootstrap/env.php) into that
+  environment. Point doctor at a root other than the boot cwd (a CI job, a
+  deploy-box check, or the tests' temp app roots) and it silently ignored
+  that root's `.env`, reporting verdicts the real boot would never reach:
+  three `DoctorDeepTest` cases that write a valid APP_KEY into their temp
+  root's `.env` then expect `doctor --deep` to pass FAILED on any clean
+  checkout (`[FAIL] APP_KEY missing … while APP_ENV=testing`) — they could
+  only pass on a machine whose runner happened to carry a real APP_KEY in
+  the process environment. Fix: `run()` loads `rootDir/.env` through
+  `bootstrap/env.php` — the diagnosed root's own copy first, then the
+  monorepo's (temp roots ship a `.env` but no `bootstrap/`), neither
+  present = process environment only, the pre-patch behaviour — with the
+  same "the real environment always wins" semantics, so an exported secret
+  still beats the file and a missing `.env` stays a normal state. An
+  optional `envLoader` constructor param overrides the resolution (same
+  injectable-closure shape as `routeFingerprint` / `rateLimitStoreProbe`).
+  Verified: full suite via `tests/run-all.php` — 649 tests / 2012
+  assertions, 0 failures (616 / 1950 excluding the vendored LombokTableSheet
+  tests); `doctor`, `optimize` (parity probe: 32 ids checked, 0 mismatches),
+  `audit:sql` and `audit:security` all pass on a fresh smoke copy.
+
+## v2.2.0 — Release train: DX audit D1–D18 + project ERP feedback LK-B01…B05, LK-D01…D10 (2026-12-02 → 2026-12-04)
+
 
 Implements the framework-side findings from the ERP project's second
 feedback round (`FEEDBACK-LOMBOKCLARION.md`: LK-B01…B05 bugs, LK-D01…D08
@@ -10,6 +238,24 @@ assertions, green); the app-specific findings and the E-idea list are the
 roadmap at the bottom. **Round 3 (2026-12-04):** project ERP adopted and verified
 round 2 in full (feedback §5) and reported one new minor finding — LK-D09,
 implemented below; suite is now 555 tests / 1794 assertions.
+**Round 5 (2026-12-07):** ERP Fase 3 Payroll adopted the r4.2 vendor sync
+(table-sheet PHP v1.0.2 drives the ledger export) and reported one new finding —
+LK-D11, implemented below; suite is now 671 tests / 2107 assertions.
+**Round 6 (2026-12-07):** ERP Fase 5 Keuangan & Periode adopted r4.3 drop-in
+(LK-D11 closed on their side, 8 locking tests) and reported one new finding —
+LK-D12 (data migrations had no sanctioned path), implemented below; suite is
+now 677 tests / 2129 assertions.
+**Round 7 (2026-12-07):** ERP Fase 6 Sekolah, Survey & BI adopted r4.4 (LK-D12
+closed on their side: `statement()` + CLI factories wired explicitly, 6 locking
+tests green; LK-D10 re-verified at 113 ids / 0 mismatch) and reported one new
+finding — LK-D13 (template grammar undocumented), addressed below as
+DOCS-ONLY (no framework code changed); suite stays 677 tests / 2129 assertions.
+**Round 8 (2026-12-07):** ERP Fase 7 Impor Excel & Cut-over adopted r4.5
+(LK-D13 closed on their side: §3b copied into their `docs/framework/`; LK-D10
+re-verified at 118 ids / 0 mismatch; `RateLimit::perHour(10)` proven in their
+import DoD flow) and reported one new finding — LK-D14 (controller invocation
+contract + Request member access undocumented), addressed below with two
+small code fixes plus docs; suite is now 684 tests / 2159 assertions.
 
 ### Round-4 addendum (2026-12-04, Fase 2 Master Data)
 
@@ -50,7 +296,8 @@ implemented below; suite is now 555 tests / 1794 assertions.
 
 Docs translations note (i18n policy): the Indonesian `docs/i18n/id/README.md` and `DEPLOYMENT.md` predate this round; their tracked-version banners are updated in the same change that refreshes them (follow-up, not blocking).
 
-## Unreleased — DX feedback response (2026-12-02)
+## v2.2.0 (round 1) — DX feedback response (2026-12-02)
+
 
 Implements the 2026-11-30 DX audit (18 findings, D1–D18: fresh-clone failures
 on Laragon/Apache/Windows + the ERP-program gizi porting lessons) on the framework
@@ -148,7 +395,8 @@ side. Every fix ships with locking tests (suite grew 465 → 515 tests,
   read like a bug). Locking test: the container boots against a dead server
   and only the resolve surfaces the formatted failure.
 
-## Unreleased — Onboarding & Windows hardening (2026-11-28)
+## Unreleased on the canonical repo (≤ 2026-11-28) — Onboarding & Windows hardening
+
 
 Filed after a real fresh-clone failure report (Laragon / Windows / PHP 8.3.30:
 `GET /` → 500, Avast quarantining `tests/run-all.php`, 1 test failure, teardown
@@ -280,7 +528,7 @@ Built in 7 staged passes (full detail: docs/AUDIT-TRAIL.md).
   written rollback runbook, backup-before-migrate first). DEPLOYMENT.md gains the
   first-admin user:create step; .env.example documents LOMBOKCLARION_PASSWORD.
   262 tests.
-- **First consumer (SIGAP-MP Tahap 1)** — #46: whereNull()/whereNotNull() (IS NULL
+- **First consumer application (stage-1 port)** — #46: whereNull()/whereNotNull() (IS NULL
   inexpressible via bound params; dedicated methods, 'is' operator stays rejected).
   Open packaging gap: validation.* catalogs should ship with the package. 263 tests.
 - **Validation i18n packaging** — #47: validation.* catalogs (24 locales) now ship

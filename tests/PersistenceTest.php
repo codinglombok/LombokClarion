@@ -401,7 +401,7 @@ test('rollback refuses an applied migration whose class left the manifest', func
     assertSame([Test_RbA::class, Test_RbB::class], $runner->appliedMigrations());
 });
 
-// --- #46: whereNull / whereNotNull (dari konsumen pertama, SIGAP-MP) -------
+// --- #46: whereNull / whereNotNull (dari konsumen pertama) -------
 
 test('whereNull/whereNotNull express IS NULL — the thing no bound parameter can say', function () {
     $pdo = new PDO('sqlite::memory:');
