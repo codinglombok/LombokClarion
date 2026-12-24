@@ -13,7 +13,7 @@
     "lombok-charts": "^0.1.10",
     "lombokqrcode": "^0.2.1",
     "prettier": "^3.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "scripts": {
     "assets:update:charts": "cp node_modules/lombok-charts/dist/lombok-charts.umd.min.js resources/lombokcharts/",
